@@ -2,27 +2,262 @@
 //  ContentView.swift
 //  OfficeFlow
 //
-//  Created by Neel Makhecha on 9/5/25.
-//
 
 import SwiftUI
+import SwiftData
 
 struct ContentView: View {
-    var body: some View {
-        VStack {
-            Image(systemName: "checkmark.seal.fill")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-                .font(.title)
-                .padding()
-            Text("OfficeFlow running.")
-                .font(.title)
-                .padding()
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \OfficeDocument.updatedAt, order: .reverse)
+    private var documents: [OfficeDocument]
+
+    @State private var searchText = ""
+    @State private var selectedCategory: Category?
+    @State private var selectedStatus: DocStatus?
+    @State private var showingAdd = false
+
+    private var filteredDocuments: [OfficeDocument] {
+        documents.filter { doc in
+            let matchesSearch = searchText.isEmpty
+                || doc.title.localizedCaseInsensitiveContains(searchText)
+                || doc.documentContent.localizedCaseInsensitiveContains(searchText)
+                || doc.tags.contains { $0.localizedCaseInsensitiveContains(searchText) }
+            let matchesCategory = selectedCategory == nil || doc.category == selectedCategory
+            let matchesStatus = selectedStatus == nil || doc.status == selectedStatus
+            return matchesSearch && matchesCategory && matchesStatus
         }
-        .padding()
+    }
+
+    private var dueSoonCount: Int {
+        documents.filter { doc in
+            guard let due = doc.dueDate else { return false }
+            return due >= Calendar.current.startOfDay(for: Date())
+                && doc.status != .archiviert && doc.status != .genehmigt
+        }.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    summaryCard
+                    filterBars
+
+                    if filteredDocuments.isEmpty {
+                        emptyState
+                    } else {
+                        ForEach(filteredDocuments) { doc in
+                            NavigationLink(value: doc) {
+                                DocumentRow(document: doc)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("OfficeFlow")
+            .searchable(text: $searchText, prompt: "Dokumente durchsuchen")
+            .navigationDestination(for: OfficeDocument.self) { doc in
+                DocumentDetailView(document: doc)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingAdd = true
+                    } label: {
+                        Label("Neues Dokument", systemImage: "plus.circle.fill")
+                    }
+                }
+            }
+            .sheet(isPresented: $showingAdd) {
+                DocumentFormView()
+            }
+            .onAppear(perform: seedIfNeeded)
+        }
+    }
+
+    // MARK: - Summary
+
+    private var summaryCard: some View {
+        HStack(spacing: 10) {
+            statBlock(value: documents.count,
+                      label: "Gesamt",
+                      icon: "tray.full.fill",
+                      color: .accentColor)
+            statBlock(value: documents.filter { $0.status == .inBearbeitung }.count,
+                      label: "In Bearbeitung",
+                      icon: "pencil.circle.fill",
+                      color: .orange)
+            statBlock(value: dueSoonCount,
+                      label: "Fällig",
+                      icon: "clock.badge.exclamationmark.fill",
+                      color: .red)
+        }
+    }
+
+    private func statBlock(value: Int, label: String, icon: String, color: Color) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(color)
+            Text("\(value)")
+                .font(.title2.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+            Text(label)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    // MARK: - Filters
+
+    private var filterBars: some View {
+        VStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    statusChip(nil, label: "Alle", icon: "square.grid.2x2")
+                    ForEach(DocStatus.allCases) { s in
+                        statusChip(s, label: s.rawValue, icon: s.icon)
+                    }
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Category.allCases) { c in
+                        categoryChip(c)
+                    }
+                }
+            }
+        }
+    }
+
+    private func statusChip(_ status: DocStatus?, label: String, icon: String) -> some View {
+        let isSelected = selectedStatus == status
+        return Button {
+            withAnimation(.snappy) { selectedStatus = status }
+        } label: {
+            Label(label, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule().fill(isSelected ? Color.accentColor : Color(.secondarySystemGroupedBackground))
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func categoryChip(_ category: Category) -> some View {
+        let isSelected = selectedCategory == category
+        return Button {
+            withAnimation(.snappy) { selectedCategory = isSelected ? nil : category }
+        } label: {
+            Label(category.rawValue, systemImage: category.icon)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule().fill(isSelected ? category.color : Color(.secondarySystemGroupedBackground))
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Empty state
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: documents.isEmpty ? "tray" : "magnifyingglass")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text(documents.isEmpty ? "Noch keine Dokumente" : "Keine Treffer")
+                .font(.headline)
+            Text(documents.isEmpty
+                 ? "Lege dein erstes Dokument an und bring Ordnung in die Büroablage."
+                 : "Passe Suche oder Filter an.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if documents.isEmpty {
+                Button {
+                    showingAdd = true
+                } label: {
+                    Label("Dokument anlegen", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.vertical, 48)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Seed data
+
+    private func seedIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: "officeflow.didSeed") else { return }
+        defaults.set(true, forKey: "officeflow.didSeed")
+
+        let cal = Calendar.current
+        let now = Date()
+
+        let samples: [(String, String, Category, DocStatus, [String], Date?, Int)] = [
+            ("Mietvertrag Bürogeschoss 3",
+             "Mietvertrag mit der Immobilien Nord AG über 12 Jahre. Kündigungsfrist: 6 Monate zum Quartalsende. Nächste Anpassung der Betriebskosten im Januar.",
+             .vertraege, .genehmigt, ["miete", "langfristig"],
+             cal.date(byAdding: .day, value: 120, to: now), -42),
+            ("Rechnung IT-Dienstleister Q3",
+             "Wartung der Serverinfrastruktur, 1.850 € netto. Zahlungsziel 14 Tage, per Lastschrift eingereicht.",
+             .rechnungen, .inBearbeitung, ["it", "quartal"],
+             cal.date(byAdding: .day, value: 5, to: now), -3),
+            ("Protokoll Teambesprechung KW 36",
+             "Themen: Umstellung auf neues Zeiterfassungstool, Urlaubsplanung Herbst, Zuständigkeiten für die Kundenumfrage.",
+             .protokolle, .neu, ["team", "kw36"],
+             nil, -1),
+            ("Quartalsbericht Marketing",
+             "Kampagnenperformance über Ziel: +18 % Reichweite, Kosten pro Lead gesenkt. Empfehlung: Budget für Social-Media-Anzeigen im Q4 erhöhen.",
+             .berichte, .inBearbeitung, ["marketing", "q3"],
+             cal.date(byAdding: .day, value: 12, to: now), -8),
+            ("Arbeitsmittel-Richtlinie",
+             "Regelung zur Ausgabe und Rückgabe von Arbeitsmitteln. Überarbeitung nach neuer Rechtslage geplant.",
+             .sonstiges, .archiviert, ["personal", "richtlinie"],
+             nil, -90)
+        ]
+
+        for (title, content, category, status, tags, due, ageDays) in samples {
+            let created = cal.date(byAdding: .day, value: ageDays, to: now) ?? now
+            modelContext.insert(OfficeDocument(
+                title: title,
+                documentContent: content,
+                categoryRaw: category.rawValue,
+                statusRaw: status.rawValue,
+                tags: tags,
+                dueDate: due,
+                createdAt: created,
+                updatedAt: created
+            ))
+        }
+        try? modelContext.save()
     }
 }
 
 #Preview {
     ContentView()
+        .modelContainer(for: OfficeDocument.self, inMemory: true)
 }

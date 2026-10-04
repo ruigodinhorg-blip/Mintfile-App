@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 @main
 struct OfficeFlowApp: App {
@@ -13,5 +14,7 @@ struct OfficeFlowApp: App {
         WindowGroup {
             ContentView()
         }
+        .modelContainer(for: OfficeDocument.self)
     }
 }
+

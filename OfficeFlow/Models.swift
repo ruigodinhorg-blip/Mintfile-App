@@ -1,0 +1,104 @@
+//
+//  Models.swift
+//  OfficeFlow
+//
+
+import Foundation
+import SwiftUI
+import SwiftData
+
+enum DocStatus: String, CaseIterable, Codable, Identifiable {
+    case neu = "Neu"
+    case inBearbeitung = "In Bearbeitung"
+    case genehmigt = "Genehmigt"
+    case archiviert = "Archiviert"
+
+    var id: String { rawValue }
+
+    var color: Color {
+        switch self {
+        case .neu: return .blue
+        case .inBearbeitung: return .orange
+        case .genehmigt: return .green
+        case .archiviert: return .gray
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .neu: return "sparkles"
+        case .inBearbeitung: return "pencil.circle"
+        case .genehmigt: return "checkmark.seal"
+        case .archiviert: return "archivebox"
+        }
+    }
+}
+
+enum Category: String, CaseIterable, Codable, Identifiable {
+    case vertraege = "Verträge"
+    case rechnungen = "Rechnungen"
+    case protokolle = "Protokolle"
+    case berichte = "Berichte"
+    case sonstiges = "Sonstiges"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .vertraege: return "doc.text.fill"
+        case .rechnungen: return "banknote.fill"
+        case .protokolle: return "square.and.pencil"
+        case .berichte: return "chart.bar.fill"
+        case .sonstiges: return "tray.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .vertraege: return .indigo
+        case .rechnungen: return .orange
+        case .protokolle: return .teal
+        case .berichte: return .purple
+        case .sonstiges: return .gray
+        }
+    }
+}
+
+@Model
+final class OfficeDocument {
+    var title: String
+    var documentContent: String
+    var categoryRaw: String
+    var statusRaw: String
+    var tags: [String]
+    var dueDate: Date?
+    var createdAt: Date
+    var updatedAt: Date
+
+    var category: Category { Category(rawValue: categoryRaw) ?? .sonstiges }
+    var status: DocStatus { DocStatus(rawValue: statusRaw) ?? .neu }
+
+    var isOverdue: Bool {
+        guard let due = dueDate else { return false }
+        return due < Calendar.current.startOfDay(for: Date())
+            && status != .archiviert && status != .genehmigt
+    }
+
+    init(title: String,
+         documentContent: String,
+         categoryRaw: String,
+         statusRaw: String,
+         tags: [String],
+         dueDate: Date?,
+         createdAt: Date,
+         updatedAt: Date) {
+        self.title = title
+        self.documentContent = documentContent
+        self.categoryRaw = categoryRaw
+        self.statusRaw = statusRaw
+        self.tags = tags
+        self.dueDate = dueDate
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
