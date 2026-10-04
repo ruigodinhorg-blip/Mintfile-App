@@ -6,6 +6,7 @@
 import Foundation
 import SwiftUI
 import SwiftData
+import UIKit
 
 enum DocStatus: String, CaseIterable, Codable, Identifiable {
     case neu = "Neu"
@@ -74,6 +75,8 @@ final class OfficeDocument {
     var dueDate: Date?
     var createdAt: Date
     var updatedAt: Date
+    @Relationship(deleteRule: .cascade, inverse: \DocumentAttachment.document)
+    var attachments: [DocumentAttachment] = []
 
     var category: Category { Category(rawValue: categoryRaw) ?? .sonstiges }
     var status: DocStatus { DocStatus(rawValue: statusRaw) ?? .neu }
@@ -100,5 +103,48 @@ final class OfficeDocument {
         self.dueDate = dueDate
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.attachments = []
+    }
+}
+
+@Model
+final class DocumentAttachment {
+    var imageData: Data
+    var createdAt: Date
+    var document: OfficeDocument?
+
+    init(imageData: Data, createdAt: Date = Date(), document: OfficeDocument? = nil) {
+        self.imageData = imageData
+        self.createdAt = createdAt
+        self.document = document
+    }
+
+    var image: UIImage? {
+        UIImage(data: imageData)
+    }
+}
+
+enum AttachmentStore {
+    /// Verkleinert ein ausgewähltes Foto und komprimiert es als JPEG,
+    /// damit Anhänge platzsparend zusammen mit dem Dokument liegen.
+    static func processedData(from rawData: Data, maxDimension: CGFloat = 1600) -> Data {
+        guard let image = UIImage(data: rawData) else { return rawData }
+        let size = image.size
+        let longestSide = max(size.width, size.height)
+        guard longestSide > 0 else { return rawData }
+
+        let target: UIImage
+        let scale = min(1, maxDimension / longestSide)
+        if scale < 1 {
+            let newSize = CGSize(width: size.width * scale, height: size.height * scale)
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1
+            target = UIGraphicsImageRenderer(size: newSize, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: newSize))
+            }
+        } else {
+            target = image
+        }
+        return target.jpegData(compressionQuality: 0.85) ?? rawData
     }
 }

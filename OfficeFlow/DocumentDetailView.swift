@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import PhotosUI
 
 struct DocumentDetailView: View {
     @Environment(\.modelContext) private var modelContext
@@ -12,6 +13,11 @@ struct DocumentDetailView: View {
 
     @State private var showingEdit = false
     @State private var showingDeleteConfirm = false
+    @State private var photoSelection: [PhotosPickerItem] = []
+    @State private var showingViewer = false
+    @State private var viewerIndex = 0
+    @State private var attachmentToRemove: DocumentAttachment?
+    @State private var showingRemoveConfirm = false
 
     var body: some View {
         ScrollView {
@@ -21,6 +27,7 @@ struct DocumentDetailView: View {
                 if !document.documentContent.isEmpty {
                     contentCard
                 }
+                attachmentsCard
             }
             .padding()
         }
@@ -35,6 +42,9 @@ struct DocumentDetailView: View {
                     } label: {
                         Label("Bearbeiten", systemImage: "pencil")
                     }
+                    PhotosPicker(selection: $photoSelection, matching: .images) {
+                        Label("Foto anhängen", systemImage: "photo.on.rectangle.angled")
+                    }
                     Button(role: .destructive) {
                         showingDeleteConfirm = true
                     } label: {
@@ -47,6 +57,38 @@ struct DocumentDetailView: View {
         }
         .sheet(isPresented: $showingEdit) {
             DocumentFormView(document: document)
+        }
+        .fullScreenCover(isPresented: $showingViewer) {
+            AttachmentViewerView(attachments: document.attachments, startIndex: viewerIndex)
+        }
+        .onChange(of: photoSelection) { items in
+            guard !items.isEmpty else { return }
+            Task { @MainActor in
+                for item in items {
+                    if let rawData = try? await item.loadTransferable(type: Data.self) {
+                        let data = AttachmentStore.processedData(from: rawData)
+                        modelContext.insert(DocumentAttachment(imageData: data, document: document))
+                    }
+                }
+                try? modelContext.save()
+                photoSelection = []
+            }
+        }
+        .confirmationDialog(
+            "Foto entfernen?",
+            isPresented: $showingRemoveConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Entfernen", role: .destructive) {
+                if let attachment = attachmentToRemove {
+                    modelContext.delete(attachment)
+                    try? modelContext.save()
+                }
+                attachmentToRemove = nil
+            }
+            Button("Abbrechen", role: .cancel) { attachmentToRemove = nil }
+        } message: {
+            Text("Das Foto wird nur aus diesem Dokument entfernt.")
         }
         .confirmationDialog(
             "Dokument löschen?",
@@ -175,6 +217,101 @@ struct DocumentDetailView: View {
         )
     }
 
+    private var attachmentsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Anhänge")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                if !document.attachments.isEmpty {
+                    Text("\(document.attachments.count)")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                        .foregroundStyle(.tint)
+                }
+                Spacer()
+                PhotosPicker(selection: $photoSelection, matching: .images) {
+                    Label("Foto", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.tint)
+                }
+            }
+
+            if document.attachments.isEmpty {
+                VStack(spacing: 8) {
+                    PhotosPicker(selection: $photoSelection, matching: .images) {
+                        VStack(spacing: 10) {
+                            Image(systemName: "photo.on.rectangle.angled")
+                                .font(.system(size: 30, weight: .light))
+                                .foregroundStyle(.tertiary)
+                            Text("Fotos als Belege anhängen")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14)
+                                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                                .foregroundStyle(Color(.separator))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                                    GridItem(.flexible(), spacing: 10),
+                                    GridItem(.flexible(), spacing: 10)],
+                          spacing: 10) {
+                    ForEach(Array(document.attachments.enumerated()), id: \.element.persistentModelID) { index, attachment in
+                        attachmentThumbnail(attachment, index: index)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    private func attachmentThumbnail(_ attachment: DocumentAttachment, index: Int) -> some View {
+        Group {
+            if let image = attachment.image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                ZStack {
+                    Rectangle().fill(Color(.tertiarySystemFill))
+                    Image(systemName: "photo")
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .frame(height: 96)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            viewerIndex = index
+            showingViewer = true
+        }
+        .contextMenu {
+            Button(role: .destructive) {
+                attachmentToRemove = attachment
+                showingRemoveConfirm = true
+            } label: {
+                Label("Entfernen", systemImage: "trash")
+            }
+        }
+    }
+
     private func metaRow(icon: String, label: String, value: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
@@ -187,6 +324,66 @@ struct DocumentDetailView: View {
             Spacer()
             Text(value)
                 .font(.subheadline.weight(.medium))
+        }
+    }
+}
+
+
+// MARK: - Vollbild-Betrachter
+
+struct AttachmentViewerView: View {
+    let attachments: [DocumentAttachment]
+    @State var startIndex: Int
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var index: Int = 0
+    @State private var didAppear = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.ignoresSafeArea()
+
+            TabView(selection: Binding(
+                get: { didAppear ? index : startIndex },
+                set: { index = $0 }
+            )) {
+                ForEach(Array(attachments.enumerated()), id: \.element.persistentModelID) { i, attachment in
+                    viewerImage(attachment)
+                        .tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .always))
+
+            HStack {
+                Text("Foto \(min(index, attachments.count - 1) + 1) von \(attachments.count)")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.8))
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Text("Fertig")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+        }
+        .onAppear { didAppear = true }
+        .onTapGesture { dismiss() }
+    }
+
+    @ViewBuilder
+    private func viewerImage(_ attachment: DocumentAttachment) -> some View {
+        if let image = attachment.image {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+        } else {
+            ContentUnavailableView("Foto nicht verfügbar", systemImage: "photo")
         }
     }
 }
