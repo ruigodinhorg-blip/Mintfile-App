@@ -41,6 +41,9 @@ struct ContentView: View {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     summaryCard
+                    if !dueDocuments.isEmpty {
+                        dueSection
+                    }
                     filterBars
 
                     if filteredDocuments.isEmpty {
@@ -119,6 +122,111 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 18)
                 .fill(Color(.secondarySystemGroupedBackground))
         )
+    }
+
+    // MARK: - Fälligkeiten
+
+    private var dueDocuments: [OfficeDocument] {
+        documents
+            .filter { doc in
+                guard doc.dueDate != nil else { return false }
+                return doc.status != .archiviert && doc.status != .genehmigt
+            }
+            .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+    }
+
+    private var dueSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar.badge.exclamationmark")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.red)
+                Text("Fälligkeiten")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(dueDocuments.count)")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.red.opacity(0.12)))
+                    .foregroundStyle(.red)
+            }
+            .padding(.bottom, 6)
+
+            ForEach(dueDocuments) { doc in
+                dueRow(doc)
+                if doc != dueDocuments.last {
+                    Divider()
+                }
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    private func dueRow(_ doc: OfficeDocument) -> some View {
+        let overdue = isOverdue(doc)
+        return NavigationLink(value: doc) {
+            HStack(spacing: 12) {
+                Image(systemName: overdue ? "exclamationmark.circle.fill" : "calendar")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(overdue ? Color.red : Color.orange)
+                    .frame(width: 26)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(doc.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(doc.category.rawValue)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(dueLabel(doc))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(overdue ? Color.red : Color.secondary)
+                    if overdue {
+                        Text("Überfällig")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.red.opacity(0.12)))
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func isOverdue(_ doc: OfficeDocument) -> Bool {
+        guard let due = doc.dueDate else { return false }
+        return due < Calendar.current.startOfDay(for: Date())
+    }
+
+    private func dueLabel(_ doc: OfficeDocument) -> String {
+        guard let due = doc.dueDate else { return "" }
+        let cal = Calendar.current
+        if due < cal.startOfDay(for: Date()) {
+            let days = cal.dateComponents([.day], from: cal.startOfDay(for: due), to: cal.startOfDay(for: Date())).day ?? 0
+            return days == 1 ? "Seit gestern" : "Seit \(days) Tagen"
+        }
+        if cal.isDateInToday(due) { return "Heute" }
+        if cal.isDateInTomorrow(due) { return "Morgen" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.dateFormat = "d. MMM yyyy"
+        return formatter.string(from: due)
     }
 
     // MARK: - Filters
