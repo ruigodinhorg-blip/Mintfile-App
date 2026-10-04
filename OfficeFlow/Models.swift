@@ -67,14 +67,14 @@ enum Category: String, CaseIterable, Codable, Identifiable {
 
 @Model
 final class OfficeDocument {
-    var title: String
-    var documentContent: String
-    var categoryRaw: String
-    var statusRaw: String
-    var tags: [String]
+    var title: String = ""
+    var documentContent: String = ""
+    var categoryRaw: String = Category.sonstiges.rawValue
+    var statusRaw: String = DocStatus.neu.rawValue
+    var tags: [String] = []
     var dueDate: Date?
-    var createdAt: Date
-    var updatedAt: Date
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
+    var updatedAt: Date = Date(timeIntervalSince1970: 0)
     @Relationship(deleteRule: .cascade, inverse: \DocumentAttachment.document)
     var attachments: [DocumentAttachment] = []
     var categoryRef: DocumentCategory?
@@ -115,8 +115,8 @@ final class OfficeDocument {
 
 @Model
 final class DocumentAttachment {
-    var imageData: Data
-    var createdAt: Date
+    var imageData: Data = Data()
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
     var document: OfficeDocument?
 
     init(imageData: Data, createdAt: Date = Date(), document: OfficeDocument? = nil) {
@@ -207,10 +207,10 @@ enum CategoryIconPalette {
 
 @Model
 final class DocumentCategory {
-    var name: String
-    var iconName: String
-    var colorName: String
-    var createdAt: Date
+    var name: String = ""
+    var iconName: String = "folder.fill"
+    var colorName: String = "blau"
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
     @Relationship(deleteRule: .nullify, inverse: \OfficeDocument.categoryRef)
     var documents: [OfficeDocument] = []
 

@@ -14,7 +14,10 @@ struct OfficeFlowApp: App {
         WindowGroup {
             ContentView()
         }
-        .modelContainer(for: OfficeDocument.self)
+        .modelContainer(
+            for: [OfficeDocument.self, DocumentAttachment.self, DocumentCategory.self],
+            cloudKitDatabase: .automatic
+        )
     }
 }
 

@@ -31,6 +31,8 @@ struct DocumentDetailView: View {
                 attachmentsCard
             }
             .padding()
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(document.title)

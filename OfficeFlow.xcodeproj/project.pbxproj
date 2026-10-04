@@ -27,10 +27,11 @@
 		184F590C2E6ACF1E00FBE038 /* OfficeFlow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OfficeFlow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		184F59192E6ACF2000FBE038 /* OfficeFlowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OfficeFlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		184F59232E6ACF2000FBE038 /* OfficeFlowUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OfficeFlowUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4E1B57BE9CB1621A6FE30018 /* OfficeFlow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = OfficeFlow.entitlements; path = OfficeFlow/OfficeFlow.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		187AF0F92E828D1000505E98 /* Exceptions for "OfficeFlow" folder in "OfficeFlow" target */ = {
+		187AF0F92E828D1000505E98 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -43,7 +44,7 @@
 		184F590E2E6ACF1E00FBE038 /* OfficeFlow */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				187AF0F92E828D1000505E98 /* Exceptions for "OfficeFlow" folder in "OfficeFlow" target */,
+				187AF0F92E828D1000505E98 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
 			);
 			path = OfficeFlow;
 			sourceTree = "<group>";
@@ -92,6 +93,7 @@
 				184F591C2E6ACF2000FBE038 /* OfficeFlowTests */,
 				184F59262E6ACF2000FBE038 /* OfficeFlowUITests */,
 				184F590D2E6ACF1E00FBE038 /* Products */,
+				4E1B57BE9CB1621A6FE30018 /* OfficeFlow.entitlements */,
 			);
 			sourceTree = "<group>";
 		};
@@ -408,6 +410,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = OfficeFlow/OfficeFlow.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -442,6 +445,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = OfficeFlow/OfficeFlow.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";

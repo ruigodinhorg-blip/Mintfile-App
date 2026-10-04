@@ -82,6 +82,8 @@ struct ContentView: View {
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("OfficeFlow")
