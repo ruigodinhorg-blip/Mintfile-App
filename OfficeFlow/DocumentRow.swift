@@ -28,7 +28,7 @@ struct DocumentRow: View {
                     .lineLimit(1)
 
                 HStack(spacing: 5) {
-                    Text(document.category.rawValue)
+                    Text(document.category.name)
                     Text("•")
                     Text(document.updatedAt, style: .date)
                 }

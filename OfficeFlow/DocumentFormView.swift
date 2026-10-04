@@ -12,13 +12,20 @@ struct DocumentFormView: View {
 
     let document: OfficeDocument?
 
+    @Query(sort: \DocumentCategory.createdAt) private var customCategories: [DocumentCategory]
+
     @State private var title = ""
     @State private var content = ""
-    @State private var category: Category = .sonstiges
+    @State private var category: DocCategory = .builtIn(.sonstiges)
     @State private var status: DocStatus = .neu
     @State private var hasDueDate = false
     @State private var dueDate = Date().addingTimeInterval(7 * 86400)
     @State private var tagsText = ""
+
+    private var allCategories: [DocCategory] {
+        Category.allCases.map { DocCategory.builtIn($0) }
+            + customCategories.map { DocCategory.custom($0) }
+    }
 
     init(document: OfficeDocument? = nil) {
         self.document = document
@@ -31,8 +38,8 @@ struct DocumentFormView: View {
                     TextField("Titel", text: $title)
 
                     Picker("Kategorie", selection: $category) {
-                        ForEach(Category.allCases) { c in
-                            Label(c.rawValue, systemImage: c.icon).tag(c)
+                        ForEach(allCategories, id: \.self) { c in
+                            Label(c.name, systemImage: c.icon).tag(c)
                         }
                     }
 
@@ -110,7 +117,14 @@ struct DocumentFormView: View {
         if let doc = document {
             doc.title = title.trimmingCharacters(in: .whitespaces)
             doc.documentContent = content
-            doc.categoryRaw = category.rawValue
+            switch category {
+            case .builtIn(let c):
+                doc.categoryRaw = c.rawValue
+                doc.categoryRef = nil
+            case .custom(let c):
+                doc.categoryRaw = Category.sonstiges.rawValue
+                doc.categoryRef = c
+            }
             doc.statusRaw = status.rawValue
             doc.tags = tags
             doc.dueDate = hasDueDate ? dueDate : nil
@@ -119,13 +133,19 @@ struct DocumentFormView: View {
             let newDoc = OfficeDocument(
                 title: title.trimmingCharacters(in: .whitespaces),
                 documentContent: content,
-                categoryRaw: category.rawValue,
+                categoryRaw: Category.sonstiges.rawValue,
                 statusRaw: status.rawValue,
                 tags: tags,
                 dueDate: hasDueDate ? dueDate : nil,
                 createdAt: Date(),
                 updatedAt: Date()
             )
+            switch category {
+            case .builtIn(let c):
+                newDoc.categoryRaw = c.rawValue
+            case .custom(let c):
+                newDoc.categoryRef = c
+            }
             modelContext.insert(newDoc)
         }
         try? modelContext.save()

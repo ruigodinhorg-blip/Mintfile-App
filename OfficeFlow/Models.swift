@@ -77,8 +77,12 @@ final class OfficeDocument {
     var updatedAt: Date
     @Relationship(deleteRule: .cascade, inverse: \DocumentAttachment.document)
     var attachments: [DocumentAttachment] = []
+    var categoryRef: DocumentCategory?
 
-    var category: Category { Category(rawValue: categoryRaw) ?? .sonstiges }
+    var category: DocCategory {
+        if let ref = categoryRef { return .custom(ref) }
+        return .builtIn(Category(rawValue: categoryRaw) ?? .sonstiges)
+    }
     var status: DocStatus { DocStatus(rawValue: statusRaw) ?? .neu }
 
     var isOverdue: Bool {
@@ -94,7 +98,8 @@ final class OfficeDocument {
          tags: [String],
          dueDate: Date?,
          createdAt: Date,
-         updatedAt: Date) {
+         updatedAt: Date,
+         categoryRef: DocumentCategory? = nil) {
         self.title = title
         self.documentContent = documentContent
         self.categoryRaw = categoryRaw
@@ -104,6 +109,7 @@ final class OfficeDocument {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.attachments = []
+        self.categoryRef = categoryRef
     }
 }
 
@@ -146,5 +152,112 @@ enum AttachmentStore {
             target = image
         }
         return target.jpegData(compressionQuality: 0.85) ?? rawData
+    }
+}
+
+// MARK: - Eigene Kategorien
+
+enum CategoryColorPalette {
+    static let all: [(name: String, color: Color)] = [
+        ("blau", .blue),
+        ("grün", .green),
+        ("orange", .orange),
+        ("lila", .purple),
+        ("rot", .red),
+        ("türkis", .teal),
+        ("indigo", .indigo),
+        ("pink", .pink),
+        ("gelb", .yellow),
+        ("braun", .brown),
+        ("mint", .mint),
+        ("cyan", .cyan)
+    ]
+
+    static func color(for name: String) -> Color {
+        all.first { $0.name == name }?.color ?? .gray
+    }
+}
+
+enum CategoryIconPalette {
+    static let all: [String] = [
+        "folder.fill",
+        "doc.text.fill",
+        "banknote.fill",
+        "graduationcap.fill",
+        "heart.fill",
+        "car.fill",
+        "airplane",
+        "briefcase.fill",
+        "person.fill",
+        "house.fill",
+        "book.fill",
+        "cart.fill",
+        "phone.fill",
+        "star.fill",
+        "lock.fill",
+        "calendar",
+        "wrench.and.screwdriver.fill",
+        "shippingbox.fill",
+        "creditcard.fill",
+        "building.2.fill",
+        "square.and.pencil",
+        "chart.bar.fill"
+    ]
+}
+
+@Model
+final class DocumentCategory {
+    var name: String
+    var iconName: String
+    var colorName: String
+    var createdAt: Date
+    @Relationship(deleteRule: .nullify, inverse: \OfficeDocument.categoryRef)
+    var documents: [OfficeDocument] = []
+
+    init(name: String, iconName: String, colorName: String, createdAt: Date = Date()) {
+        self.name = name
+        self.iconName = iconName
+        self.colorName = colorName
+        self.createdAt = createdAt
+    }
+
+    var color: Color { CategoryColorPalette.color(for: colorName) }
+}
+
+/// Einheitliche Darstellung einer Kategorie – entweder eine fest
+/// eingebauten Standard-Kategorie oder eine vom Nutzer angelegte.
+enum DocCategory: Hashable {
+    case builtIn(Category)
+    case custom(DocumentCategory)
+
+    var name: String {
+        switch self {
+        case .builtIn(let c): return c.rawValue
+        case .custom(let c): return c.name
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .builtIn(let c): return c.icon
+        case .custom(let c): return c.iconName
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .builtIn(let c): return c.color
+        case .custom(let c): return c.color
+        }
+    }
+
+    var isBuiltIn: Bool {
+        if case .builtIn = self { return true }
+        return false
+    }
+
+    var underlying: DocumentCategory? {
+        if case .custom(let c) = self { return c }
+        return nil
     }
 }

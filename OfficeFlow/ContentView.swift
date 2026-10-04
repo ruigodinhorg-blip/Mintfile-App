@@ -10,11 +10,19 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \OfficeDocument.updatedAt, order: .reverse)
     private var documents: [OfficeDocument]
+    @Query(sort: \DocumentCategory.createdAt)
+    private var customCategories: [DocumentCategory]
 
     @State private var searchText = ""
-    @State private var selectedCategory: Category?
+    @State private var selectedCategory: DocCategory?
     @State private var selectedStatus: DocStatus?
     @State private var showingAdd = false
+    @State private var showingCategories = false
+
+    private var allCategories: [DocCategory] {
+        Category.allCases.map { DocCategory.builtIn($0) }
+            + customCategories.map { DocCategory.custom($0) }
+    }
 
     private var filteredDocuments: [OfficeDocument] {
         documents.filter { doc in
@@ -67,6 +75,13 @@ struct ContentView: View {
                 DocumentDetailView(document: doc)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showingCategories = true
+                    } label: {
+                        Label("Kategorien verwalten", systemImage: "folder.fill")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingAdd = true
@@ -74,6 +89,9 @@ struct ContentView: View {
                         Label("Neues Dokument", systemImage: "plus.circle.fill")
                     }
                 }
+            }
+            .navigationDestination(isPresented: $showingCategories) {
+                CategoryManagementView()
             }
             .sheet(isPresented: $showingAdd) {
                 DocumentFormView()
@@ -182,7 +200,7 @@ struct ContentView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(doc.category.rawValue)
+                    Text(doc.category.name)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -244,7 +262,7 @@ struct ContentView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(Category.allCases) { c in
+                    ForEach(allCategories, id: \.self) { c in
                         categoryChip(c)
                     }
                 }
@@ -269,12 +287,12 @@ struct ContentView: View {
         .buttonStyle(.plain)
     }
 
-    private func categoryChip(_ category: Category) -> some View {
+    private func categoryChip(_ category: DocCategory) -> some View {
         let isSelected = selectedCategory == category
         return Button {
             withAnimation(.snappy) { selectedCategory = isSelected ? nil : category }
         } label: {
-            Label(category.rawValue, systemImage: category.icon)
+            Label(category.name, systemImage: category.icon)
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)

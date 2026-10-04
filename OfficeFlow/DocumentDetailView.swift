@@ -121,7 +121,7 @@ struct DocumentDetailView: View {
                     Text(document.title)
                         .font(.title3.weight(.semibold))
                         .lineLimit(2)
-                    Text(document.category.rawValue)
+                    Text(document.category.name)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
