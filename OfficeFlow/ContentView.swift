@@ -90,11 +90,17 @@ struct ContentView: View {
                 DocumentDetailView(document: doc)
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button {
                         showingCategories = true
                     } label: {
                         Label("Kategorien verwalten", systemImage: "folder.fill")
+                    }
+
+                    NavigationLink {
+                        StatisticsView()
+                    } label: {
+                        Label("Auswertung", systemImage: "chart.bar.fill")
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
