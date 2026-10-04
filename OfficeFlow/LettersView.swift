@@ -1,0 +1,298 @@
+//
+//  LettersView.swift
+//  OfficeFlow
+//
+
+import SwiftUI
+import SwiftData
+import UIKit
+
+// MARK: - Briefübersicht
+
+struct LettersView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \Letter.updatedAt, order: .reverse)
+    private var letters: [Letter]
+
+    @State private var showingNew = false
+    @State private var editingLetter: Letter?
+    @State private var shareItem: ShareItem?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                if letters.isEmpty {
+                    emptyState
+                } else {
+                    ForEach(letters) { letter in
+                        Button {
+                            editingLetter = letter
+                        } label: {
+                            letterRow(letter)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                delete(letter)
+                            } label: {
+                                Label("Löschen", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Briefe")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showingNew = true
+                } label: {
+                    Label("Neuer Brief", systemImage: "plus.circle.fill")
+                }
+            }
+        }
+        .sheet(isPresented: $showingNew) {
+            LetterEditorView()
+        }
+        .sheet(item: $editingLetter) { letter in
+            LetterEditorView(letter: letter)
+        }
+        .sheet(item: $shareItem) { item in
+            ShareSheet(items: [item.url])
+        }
+    }
+
+    // MARK: - Zeilen & Zustände
+
+    private func letterRow(_ letter: Letter) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "envelope.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(Color.accentColor))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(letter.displayTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(letter.recipientAddress
+                        .split(separator: "\n", omittingEmptySubsequences: true)
+                        .first.map(String.init) ?? "Kein Empfänger")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(letter.updatedAt, format: .dateTime.day().month().year())
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                if let postage = letter.postage {
+                    Text(postage.rawValue)
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "envelope")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text("Noch keine Briefe")
+                .font(.headline)
+            Text("Lege einen Brief an, gib Empfänger und Text ein und drucke ihn in DIN A4 – inklusive Porto-Feld.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button {
+                showingNew = true
+            } label: {
+                Label("Brief anlegen", systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(.vertical, 48)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func delete(_ letter: Letter) {
+        modelContext.delete(letter)
+        try? modelContext.save()
+    }
+}
+
+// MARK: - Brief-Editor
+
+struct LetterEditorView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    /// Vorhandener Brief zum Bearbeiten; nil = neuer Brief.
+    var letter: Letter?
+
+    @State private var senderName = ""
+    @State private var senderAddress = ""
+    @State private var recipientAddress = ""
+    @State private var subject = ""
+    @State private var bodyText = ""
+    @State private var postage: PostageFormat?
+    @State private var shareItem: ShareItem?
+
+    private var isReady: Bool {
+        !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Absender") {
+                    TextField("Name", text: $senderName)
+                    TextField("Straße Hausnummer, PLZ Ort", text: $senderAddress, axis: .vertical)
+                        .lineLimit(1 ... 3)
+                }
+                Section("Empfänger") {
+                    TextField("Name\nStraße Hausnummer\nPLZ Ort", text: $recipientAddress, axis: .vertical)
+                        .lineLimit(1 ... 6)
+                }
+                Section("Brief") {
+                    TextField("Betreff", text: $subject)
+                    TextField("Dein Brieftext …", text: $bodyText, axis: .vertical)
+                        .lineLimit(8 ... 16)
+                }
+                Section {
+                    Picker("Porto aufdrucken", selection: $postage) {
+                        Text("Kein Porto-Feld").tag(PostageFormat?.none)
+                        ForEach(PostageFormat.allCases) { format in
+                            Text("\(format.rawValue) · \(format.price)")
+                                .tag(PostageFormat?.some(format))
+                        }
+                    }
+                    if let postage {
+                        Text("\(postage.info). Oben rechts auf der DIN-A4-Seite wird ein Porto-Feld gedruckt – die Briefmarke bzw. Internetmarke wird dort aufgeklebt.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Porto")
+                } footer: {
+                    Text("Das Porto-Feld (40 × 30 mm) erscheint oben rechts auf dem Brief, wo es DIN 5008 vorsieht.")
+                }
+            }
+            .navigationTitle(letter == nil ? "Neuer Brief" : "Brief bearbeiten")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        printLetter()
+                    } label: {
+                        Label("Drucken", systemImage: "printer")
+                    }
+                    .disabled(!isReady)
+
+                    Button {
+                        shareLetter()
+                    } label: {
+                        Label("Als PDF teilen", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(!isReady)
+
+                    Button("Speichern") {
+                        save()
+                    }
+                }
+            }
+            .sheet(item: $shareItem) { item in
+                ShareSheet(items: [item.url])
+            }
+            .onAppear(perform: load)
+        }
+    }
+
+    // MARK: - Logik
+
+    private func load() {
+        guard let letter else { return }
+        senderName = letter.senderName
+        senderAddress = letter.senderAddress
+        recipientAddress = letter.recipientAddress
+        subject = letter.subject
+        bodyText = letter.body
+        postage = letter.postage
+    }
+
+    private func makePDF() -> URL? {
+        LetterPDFComposer.makePDF(
+            senderName: senderName,
+            senderAddress: senderAddress,
+            recipientAddress: recipientAddress,
+            subject: subject,
+            body: bodyText,
+            postage: postage,
+            letterDate: letter?.createdAt ?? Date()
+        )
+    }
+
+    private func printLetter() {
+        guard isReady, let url = makePDF() else { return }
+        LetterPDFComposer.printPDF(at: url, jobName: subject.isEmpty ? "Brief" : subject)
+    }
+
+    private func shareLetter() {
+        guard isReady, let url = makePDF() else { return }
+        shareItem = ShareItem(url: url)
+    }
+
+    private func save() {
+        let now = Date()
+        if let letter {
+            letter.senderName = senderName
+            letter.senderAddress = senderAddress
+            letter.recipientAddress = recipientAddress
+            letter.subject = subject
+            letter.body = bodyText
+            letter.postage = postage
+            letter.updatedAt = now
+        } else {
+            let newLetter = Letter(
+                senderName: senderName,
+                senderAddress: senderAddress,
+                recipientAddress: recipientAddress,
+                subject: subject,
+                body: bodyText,
+                postageFormat: postage?.rawValue,
+                createdAt: now,
+                updatedAt: now
+            )
+            modelContext.insert(newLetter)
+        }
+        try? modelContext.save()
+        dismiss()
+    }
+}

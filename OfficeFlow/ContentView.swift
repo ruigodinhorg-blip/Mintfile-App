@@ -104,6 +104,12 @@ struct ContentView: View {
                     } label: {
                         Label("Auswertung", systemImage: "chart.bar.fill")
                     }
+
+                    NavigationLink {
+                        LettersView()
+                    } label: {
+                        Label("Briefe", systemImage: "envelope.fill")
+                    }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {

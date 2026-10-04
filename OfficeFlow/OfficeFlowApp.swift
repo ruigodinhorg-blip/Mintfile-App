@@ -16,7 +16,8 @@ struct OfficeFlowApp: App {
         let schema = Schema([
             OfficeDocument.self,
             DocumentAttachment.self,
-            DocumentCategory.self
+            DocumentCategory.self,
+            Letter.self
         ])
         do {
             // iCloud-Synchronisierung über CloudKit, wenn verfügbar.

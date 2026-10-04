@@ -261,3 +261,78 @@ enum DocCategory: Hashable {
         return nil
     }
 }
+
+
+// MARK: - Briefvorlage
+
+/// Portoformate der Deutschen Post (Stand 2025) für das Porto-Feld auf dem Brief.
+enum PostageFormat: String, CaseIterable, Identifiable {
+    case standard = "Standard"
+    case kompakt = "Kompakt"
+    case gross = "Groß"
+    case maxi = "Maxi"
+
+    var id: String { rawValue }
+
+    var price: String {
+        switch self {
+        case .standard: return "0,95 €"
+        case .kompakt: return "1,15 €"
+        case .gross: return "1,85 €"
+        case .maxi: return "2,25 €"
+        }
+    }
+
+    var info: String {
+        switch self {
+        case .standard: return "bis 20 g · max. 23,5 × 12,5 cm"
+        case .kompakt: return "bis 50 g · max. 23,5 × 17,5 cm"
+        case .gross: return "bis 500 g · max. C5 (22,9 × 16,2 cm)"
+        case .maxi: return "bis 1.000 g · max. C4 (32,4 × 22,9 cm)"
+        }
+    }
+}
+
+@Model
+final class Letter {
+    var senderName: String = ""
+    var senderAddress: String = ""
+    var recipientAddress: String = ""
+    var subject: String = ""
+    var body: String = ""
+    var postageFormat: String?
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
+    var updatedAt: Date = Date(timeIntervalSince1970: 0)
+
+    var displayTitle: String {
+        let trimmed = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        let first = recipientAddress
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .first.map(String.init) ?? ""
+        return first.isEmpty ? "Brief" : first
+    }
+
+    var postage: PostageFormat? {
+        get { postageFormat.flatMap(PostageFormat.init(rawValue:)) }
+        set { postageFormat = newValue?.rawValue }
+    }
+
+    init(senderName: String = "",
+         senderAddress: String = "",
+         recipientAddress: String = "",
+         subject: String = "",
+         body: String = "",
+         postageFormat: String? = nil,
+         createdAt: Date = Date(),
+         updatedAt: Date = Date()) {
+        self.senderName = senderName
+        self.senderAddress = senderAddress
+        self.recipientAddress = recipientAddress
+        self.subject = subject
+        self.body = body
+        self.postageFormat = postageFormat
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
