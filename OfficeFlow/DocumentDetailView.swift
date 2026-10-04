@@ -18,6 +18,7 @@ struct DocumentDetailView: View {
     @State private var viewerIndex = 0
     @State private var attachmentToRemove: DocumentAttachment?
     @State private var showingRemoveConfirm = false
+    @State private var shareItem: ShareItem?
 
     var body: some View {
         ScrollView {
@@ -35,6 +36,15 @@ struct DocumentDetailView: View {
         .navigationTitle(document.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    if let url = DocumentPDFComposer.makePDF(for: [document]) {
+                        shareItem = ShareItem(url: url)
+                    }
+                } label: {
+                    Label("Als PDF exportieren", systemImage: "square.and.arrow.up")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -57,6 +67,9 @@ struct DocumentDetailView: View {
         }
         .sheet(isPresented: $showingEdit) {
             DocumentFormView(document: document)
+        }
+        .sheet(item: $shareItem) { item in
+            ShareSheet(items: [item.url])
         }
         .fullScreenCover(isPresented: $showingViewer) {
             AttachmentViewerView(attachments: document.attachments, startIndex: viewerIndex)

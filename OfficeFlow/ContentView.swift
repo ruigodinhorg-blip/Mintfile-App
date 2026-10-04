@@ -18,6 +18,9 @@ struct ContentView: View {
     @State private var selectedStatus: DocStatus?
     @State private var showingAdd = false
     @State private var showingCategories = false
+    @State private var isSelectionMode = false
+    @State private var selectedDocIDs = Set<PersistentIdentifier>()
+    @State private var shareItem: ShareItem?
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -58,10 +61,22 @@ struct ContentView: View {
                         emptyState
                     } else {
                         ForEach(filteredDocuments) { doc in
-                            NavigationLink(value: doc) {
-                                DocumentRow(document: doc)
+                            if isSelectionMode {
+                                Button {
+                                    toggleSelection(doc)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        selectionIndicator(isSelected: selectedDocIDs.contains(doc.persistentModelID))
+                                        DocumentRow(document: doc)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                NavigationLink(value: doc) {
+                                    DocumentRow(document: doc)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -82,12 +97,30 @@ struct ContentView: View {
                         Label("Kategorien verwalten", systemImage: "folder.fill")
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        if isSelectionMode {
+                            exitSelectionMode()
+                        } else {
+                            isSelectionMode = true
+                        }
+                    } label: {
+                        Label(isSelectionMode ? "Auswahl beenden" : "Auswählen",
+                              systemImage: isSelectionMode ? "xmark.circle" : "checkmark.circle")
+                    }
+                    .disabled(documents.isEmpty)
+
                     Button {
                         showingAdd = true
                     } label: {
                         Label("Neues Dokument", systemImage: "plus.circle.fill")
                     }
+                    .disabled(isSelectionMode)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if isSelectionMode {
+                    selectionBar
                 }
             }
             .navigationDestination(isPresented: $showingCategories) {
@@ -96,8 +129,73 @@ struct ContentView: View {
             .sheet(isPresented: $showingAdd) {
                 DocumentFormView()
             }
+            .sheet(item: $shareItem) { item in
+                ShareSheet(items: [item.url])
+            }
             .onAppear(perform: seedIfNeeded)
         }
+    }
+
+    // MARK: - Mehrfachauswahl & Export
+
+    private var selectedDocs: [OfficeDocument] {
+        filteredDocuments.filter { selectedDocIDs.contains($0.persistentModelID) }
+    }
+
+    private func toggleSelection(_ doc: OfficeDocument) {
+        let id = doc.persistentModelID
+        if selectedDocIDs.contains(id) {
+            selectedDocIDs.remove(id)
+        } else {
+            selectedDocIDs.insert(id)
+        }
+    }
+
+    private func exitSelectionMode() {
+        isSelectionMode = false
+        selectedDocIDs.removeAll()
+    }
+
+    private func exportSelection() {
+        let docs = selectedDocs
+        guard !docs.isEmpty else { return }
+        if let url = DocumentPDFComposer.makePDF(for: docs) {
+            shareItem = ShareItem(url: url)
+        }
+    }
+
+    private func selectionIndicator(isSelected: Bool) -> some View {
+        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 26))
+            .foregroundStyle(isSelected ? Color.accentColor : Color(.tertiaryLabel))
+    }
+
+    private var selectionBar: some View {
+        HStack(spacing: 12) {
+            Button("Fertig") {
+                exitSelectionMode()
+            }
+            .font(.subheadline.weight(.semibold))
+
+            Spacer()
+
+            Text("\(selectedDocs.count) ausgewählt")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+
+            Spacer()
+
+            Button {
+                exportSelection()
+            } label: {
+                Label("Exportieren", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .disabled(selectedDocs.isEmpty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.bar)
     }
 
     // MARK: - Summary
