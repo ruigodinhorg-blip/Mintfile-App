@@ -32,15 +32,13 @@ struct OfficeFlowApp: App {
 
         var resolved: ModelContainer?
 
-        // iCloud-Synchronisierung über CloudKit – aber nicht im abgesicherten
-        // Modus nach einem Absturz, damit die App garantiert startet.
-        if !crashedLastLaunch,
-           FileManager.default.ubiquityIdentityToken != nil {
-            resolved = try? ModelContainer(
-                for: schema,
-                configurations: [ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)]
-            )
-        }
+        // Lokale Speicherung – bewusst ohne CloudKit, damit der Start auf
+        // jedem Gerät garantiert funktioniert. Synchronisierung kommt später
+        // als separates Feature zurück.
+        resolved = try? ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema)]
+        )
         if resolved == nil {
             // Fallback: lokale Speicherung ohne Synchronisierung.
             resolved = try? ModelContainer(
