@@ -73,6 +73,8 @@ final class OfficeDocument {
     var statusRaw: String = DocStatus.neu.rawValue
     var tags: [String] = []
     var dueDate: Date?
+    var reminderEnabled: Bool = false
+    var reminderID: String = UUID().uuidString
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
     @Relationship(deleteRule: .cascade, inverse: \DocumentAttachment.document)

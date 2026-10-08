@@ -19,6 +19,8 @@ struct DocumentDetailView: View {
     @State private var attachmentToRemove: DocumentAttachment?
     @State private var showingRemoveConfirm = false
     @State private var shareItem: ShareItem?
+    @State private var reminderOn = false
+    @State private var showingPermissionAlert = false
 
     var body: some View {
         ScrollView {
@@ -111,12 +113,80 @@ struct DocumentDetailView: View {
             titleVisibility: .visible
         ) {
             Button("Löschen", role: .destructive) {
+                Task { await ReminderManager.cancel(for: document) }
                 modelContext.delete(document)
                 try? modelContext.save()
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("„\(document.title)“ wird endgültig entfernt.")
+        }
+        .alert("Benachrichtigungen deaktiviert", isPresented: $showingPermissionAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Aktiviere Benachrichtigungen für OfficeFlow in den Systemeinstellungen, um Erinnerungen zu erhalten.")
+        }
+        .onAppear { reminderOn = document.reminderEnabled }
+        .onChange(of: document.dueDate) { _ in
+            guard reminderOn else { return }
+            Task { await ReminderManager.schedule(for: document) }
+        }
+        .onChange(of: document.statusRaw) { newValue in
+            // Beim Erledigen (Genehmigt/Archiviert) wird die Erinnerung entfernt.
+            guard newValue == DocStatus.genehmigt.rawValue || newValue == DocStatus.archiviert.rawValue else { return }
+            guard document.reminderEnabled else { return }
+            document.reminderEnabled = false
+            reminderOn = false
+            try? modelContext.save()
+            Task { await ReminderManager.cancel(for: document) }
+        }
+    }
+
+    // MARK: - Erinnerung
+
+    private var reminderRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "bell.badge")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.tint)
+                .frame(width: 22)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Erinnerung")
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                Text("3 Tage vorher, am Fälligkeitstag und bei Überfälligkeit")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Toggle("", isOn: Binding(
+                get: { reminderOn },
+                set: { newValue in
+                    if newValue {
+                        Task { @MainActor in
+                            let granted = await ReminderManager.requestAuthorization()
+                            if granted {
+                                document.reminderEnabled = true
+                                reminderOn = true
+                                try? modelContext.save()
+                                await ReminderManager.schedule(for: document)
+                            } else {
+                                reminderOn = false
+                                showingPermissionAlert = true
+                            }
+                        }
+                    } else {
+                        reminderOn = false
+                        document.reminderEnabled = false
+                        try? modelContext.save()
+                        Task { await ReminderManager.cancel(for: document) }
+                    }
+                }
+            ))
+            .labelsHidden()
         }
     }
 
@@ -182,6 +252,11 @@ struct DocumentDetailView: View {
                     value: document.createdAt.formatted(date: .abbreviated, time: .shortened))
             metaRow(icon: "pencil.line", label: "Aktualisiert",
                     value: document.updatedAt.formatted(date: .abbreviated, time: .shortened))
+
+            if document.dueDate != nil {
+                Divider()
+                reminderRow
+            }
 
             if !document.tags.isEmpty {
                 HStack(alignment: .top, spacing: 10) {

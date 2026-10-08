@@ -147,6 +147,10 @@ struct ContentView: View {
                 ShareSheet(items: [item.url])
             }
             .onAppear(perform: seedIfNeeded)
+            .task {
+                // Geplante Erinnerungen mit dem Datenbestand abgleichen.
+                await ReminderManager.syncAll(documents)
+            }
         }
     }
 
