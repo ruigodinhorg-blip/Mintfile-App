@@ -166,6 +166,7 @@ struct LetterEditorView: View {
     @State private var bodyText = ""
     @State private var postage: PostageFormat?
     @State private var shareItem: ShareItem?
+    @State private var showingContactPicker = false
 
     private var isReady: Bool {
         !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -242,6 +243,11 @@ struct LetterEditorView: View {
             }
             .sheet(item: $shareItem) { item in
                 ShareSheet(items: [item.url])
+            }
+            .sheet(isPresented: $showingContactPicker) {
+                ContactPickerView { contact in
+                    recipientAddress = contact.letterAddress
+                }
             }
             .onAppear(perform: load)
         }
