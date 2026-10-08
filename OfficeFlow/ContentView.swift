@@ -86,7 +86,7 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Office Manager")
+            .navigationTitle("Mintfile")
             .searchable(text: $searchText, prompt: "Dokumente durchsuchen")
             .navigationDestination(for: OfficeDocument.self) { doc in
                 DocumentDetailView(document: doc)
