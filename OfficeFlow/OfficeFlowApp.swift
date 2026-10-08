@@ -10,9 +10,18 @@ import SwiftData
 
 @main
 struct OfficeFlowApp: App {
+    private static let crashMarkerKey = "officeflow.launchCrashed"
+
     let container: ModelContainer
 
     init() {
+        let defaults = UserDefaults.standard
+        // Wenn der Marker vom letzten Start noch vorhanden ist, ist die App
+        // beim letzten Öffnen abgestürzt – dann starten wir vorsichtig.
+        let crashedLastLaunch = defaults.bool(forKey: Self.crashMarkerKey)
+        // Marker für diesen Start setzen; wird nach erfolgreichem Öffnen entfernt.
+        defaults.set(true, forKey: Self.crashMarkerKey)
+
         let schema = Schema([
             OfficeDocument.self,
             DocumentAttachment.self,
@@ -20,10 +29,13 @@ struct OfficeFlowApp: App {
             Letter.self,
             LetterContact.self
         ])
-        // iCloud-Synchronisierung über CloudKit, wenn ein iCloud-Konto verfügbar ist.
-        let hasICloud = FileManager.default.ubiquityIdentityToken != nil
+
         var resolved: ModelContainer?
-        if hasICloud {
+
+        // iCloud-Synchronisierung über CloudKit – aber nicht im abgesicherten
+        // Modus nach einem Absturz, damit die App garantiert startet.
+        if !crashedLastLaunch,
+           FileManager.default.ubiquityIdentityToken != nil {
             resolved = try? ModelContainer(
                 for: schema,
                 configurations: [ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)]

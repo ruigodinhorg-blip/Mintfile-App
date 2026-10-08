@@ -8,6 +8,7 @@ import SwiftData
 
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \OfficeDocument.updatedAt, order: .reverse)
     private var documents: [OfficeDocument]
     @Query(sort: \DocumentCategory.createdAt)
@@ -147,6 +148,13 @@ struct ContentView: View {
                 ShareSheet(items: [item.url])
             }
             .onAppear(perform: seedIfNeeded)
+            .onChange(of: scenePhase) { _, phase in
+                // App wurde erfolgreich geöffnet: Absturz-Marker entfernen,
+                // damit der nächste Start wieder mit vollem Funktionsumfang läuft.
+                if phase == .active {
+                    UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
+                }
+            }
             .task {
                 // Geplante Erinnerungen mit dem Datenbestand abgleichen.
                 await ReminderManager.syncAll(documents)
