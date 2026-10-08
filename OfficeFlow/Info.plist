@@ -16,6 +16,8 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Mintfile nutzt die Kamera, um Dokumente zu scannen und als Anhang zu speichern.</string>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>1</integer>

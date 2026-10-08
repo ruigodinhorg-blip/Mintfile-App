@@ -14,6 +14,7 @@ struct DocumentDetailView: View {
     @State private var showingEdit = false
     @State private var showingDeleteConfirm = false
     @State private var photoSelection: [PhotosPickerItem] = []
+    @State private var showingScanner = false
     @State private var showingViewer = false
     @State private var viewerIndex = 0
     @State private var attachmentToRemove: DocumentAttachment?
@@ -59,6 +60,11 @@ struct DocumentDetailView: View {
                     PhotosPicker(selection: $photoSelection, matching: .images) {
                         Label("Foto anhängen", systemImage: "photo.on.rectangle.angled")
                     }
+                    Button {
+                        showingScanner = true
+                    } label: {
+                        Label("Dokument scannen", systemImage: "doc.viewfinder")
+                    }
                     Button(role: .destructive) {
                         showingDeleteConfirm = true
                     } label: {
@@ -71,6 +77,11 @@ struct DocumentDetailView: View {
         }
         .sheet(isPresented: $showingEdit) {
             DocumentFormView(document: document)
+        }
+        .sheet(isPresented: $showingScanner) {
+            DocumentScannerSheet { pages in
+                addScanned(pages)
+            }
         }
         .sheet(item: $shareItem) { item in
             ShareSheet(items: [item.url])
@@ -323,6 +334,13 @@ struct DocumentDetailView: View {
                         .foregroundStyle(.tint)
                 }
                 Spacer()
+                Button {
+                    showingScanner = true
+                } label: {
+                    Label("Scannen", systemImage: "doc.viewfinder")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.tint)
+                }
                 PhotosPicker(selection: $photoSelection, matching: .images) {
                     Label("Foto", systemImage: "plus")
                         .font(.subheadline.weight(.semibold))
@@ -331,25 +349,36 @@ struct DocumentDetailView: View {
             }
 
             if document.attachments.isEmpty {
-                VStack(spacing: 8) {
-                    PhotosPicker(selection: $photoSelection, matching: .images) {
+                VStack(spacing: 10) {
+                    Button {
+                        showingScanner = true
+                    } label: {
                         VStack(spacing: 10) {
-                            Image(systemName: "photo.on.rectangle.angled")
+                            Image(systemName: "doc.viewfinder")
                                 .font(.system(size: 30, weight: .light))
-                                .foregroundStyle(.tertiary)
-                            Text("Fotos als Belege anhängen")
-                                .font(.subheadline)
+                                .foregroundStyle(.tint)
+                            Text("Dokument scannen")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.tint)
+                            Text("Seiten werden automatisch erkannt und gerade geschnitten")
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 28)
+                        .padding(.vertical, 24)
                         .background(
                             RoundedRectangle(cornerRadius: 14)
                                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                                .foregroundStyle(Color(.separator))
+                                .foregroundStyle(Color.accentColor.opacity(0.6))
                         )
                     }
                     .buttonStyle(.plain)
+
+                    PhotosPicker(selection: $photoSelection, matching: .images) {
+                        Label("Stattdessen Foto auswählen", systemImage: "photo")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
@@ -368,6 +397,16 @@ struct DocumentDetailView: View {
             RoundedRectangle(cornerRadius: 20)
                 .fill(Color(.secondarySystemGroupedBackground))
         )
+    }
+
+    private func addScanned(_ pages: [UIImage]) {
+        guard !pages.isEmpty else { return }
+        for page in pages {
+            let raw = page.jpegData(compressionQuality: 0.9) ?? Data()
+            let data = AttachmentStore.processedData(from: raw, maxDimension: 2000)
+            modelContext.insert(DocumentAttachment(imageData: data, document: document))
+        }
+        try? modelContext.save()
     }
 
     private func attachmentThumbnail(_ attachment: DocumentAttachment, index: Int) -> some View {

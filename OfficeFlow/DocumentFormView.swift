@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct DocumentFormView: View {
     @Environment(\.modelContext) private var modelContext
@@ -21,6 +22,8 @@ struct DocumentFormView: View {
     @State private var hasDueDate = false
     @State private var dueDate = Date().addingTimeInterval(7 * 86400)
     @State private var tagsText = ""
+    @State private var pendingScans: [UIImage] = []
+    @State private var showingScanner = false
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -70,6 +73,32 @@ struct DocumentFormView: View {
                     }
                 }
 
+                Section("Anhänge scannen") {
+                    if DocumentScannerSheet.isSupported {
+                        Button {
+                            showingScanner = true
+                        } label: {
+                            Label("Seiten scannen", systemImage: "doc.viewfinder")
+                                .foregroundStyle(.tint)
+                        }
+                    } else {
+                        Label("Scannen wird auf diesem Gerät nicht unterstützt", systemImage: "doc")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if !pendingScans.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("\(pendingScans.count) gescannte \(pendingScans.count == 1 ? "Seite" : "Seiten") – werden mit dem Sichern angehängt")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            PendingScansGrid(images: pendingScans) { index in
+                                pendingScans.remove(at: index)
+                            }
+                        }
+                    }
+                }
+
                 Section {
                     TextField("z. B. miete, q1, kunde-a", text: $tagsText)
                         .autocorrectionDisabled()
@@ -92,6 +121,11 @@ struct DocumentFormView: View {
                 }
             }
             .onAppear(perform: loadExisting)
+            .sheet(isPresented: $showingScanner) {
+                DocumentScannerSheet { pages in
+                    pendingScans.append(contentsOf: pages)
+                }
+            }
         }
     }
 
@@ -129,8 +163,13 @@ struct DocumentFormView: View {
             doc.tags = tags
             doc.dueDate = hasDueDate ? dueDate : nil
             doc.updatedAt = Date()
+        }
+
+        let newDoc: OfficeDocument?
+        if document != nil {
+            newDoc = nil
         } else {
-            let newDoc = OfficeDocument(
+            let created = OfficeDocument(
                 title: title.trimmingCharacters(in: .whitespaces),
                 documentContent: content,
                 categoryRaw: Category.sonstiges.rawValue,
@@ -142,12 +181,22 @@ struct DocumentFormView: View {
             )
             switch category {
             case .builtIn(let c):
-                newDoc.categoryRaw = c.rawValue
+                created.categoryRaw = c.rawValue
             case .custom(let c):
-                newDoc.categoryRef = c
+                created.categoryRef = c
             }
-            modelContext.insert(newDoc)
+            modelContext.insert(created)
+            newDoc = created
         }
+
+        // Gescannte Seiten als Anhänge sichern.
+        let target = document ?? newDoc
+        for page in pendingScans {
+            let raw = page.jpegData(compressionQuality: 0.9) ?? Data()
+            let data = AttachmentStore.processedData(from: raw, maxDimension: 2000)
+            modelContext.insert(DocumentAttachment(imageData: data, document: target))
+        }
+        pendingScans = []
         try? modelContext.save()
         dismiss()
     }
