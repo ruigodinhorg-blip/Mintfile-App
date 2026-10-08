@@ -20,17 +20,30 @@ struct OfficeFlowApp: App {
             Letter.self,
             LetterContact.self
         ])
-        do {
-            // iCloud-Synchronisierung über CloudKit, wenn verfügbar.
-            let configuration = ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)
-            container = try ModelContainer(for: schema, configurations: [configuration])
-        } catch {
+        // iCloud-Synchronisierung über CloudKit, wenn ein iCloud-Konto verfügbar ist.
+        let hasICloud = FileManager.default.ubiquityIdentityToken != nil
+        var resolved: ModelContainer?
+        if hasICloud {
+            resolved = try? ModelContainer(
+                for: schema,
+                configurations: [ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)]
+            )
+        }
+        if resolved == nil {
             // Fallback: lokale Speicherung ohne Synchronisierung.
-            container = try! ModelContainer(
+            resolved = try? ModelContainer(
                 for: schema,
                 configurations: [ModelConfiguration(schema: schema)]
             )
         }
+        if resolved == nil {
+            // Letzter Fallback: reiner In-Memory-Speicher, damit die App immer startet.
+            resolved = try? ModelContainer(
+                for: schema,
+                configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+            )
+        }
+        container = resolved!
     }
 
     var body: some Scene {
