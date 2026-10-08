@@ -153,6 +153,9 @@ struct ContentView: View {
                 // damit der nächste Start wieder mit vollem Funktionsumfang läuft.
                 if phase == .active {
                     UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
+                    // Erfolglicher Start bestätigt: ab dem nächsten Start darf
+                    // die iCloud-Synchronisierung aktiv sein.
+                    UserDefaults.standard.set(true, forKey: "officeflow.didLaunchOK")
                 }
             }
             .task {

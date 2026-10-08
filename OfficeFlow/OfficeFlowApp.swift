@@ -11,6 +11,9 @@ import SwiftData
 @main
 struct OfficeFlowApp: App {
     private static let crashMarkerKey = "officeflow.launchCrashed"
+    private static let launchOKKey = "officeflow.didLaunchOK"
+    private static let usedCloudKitKey = "officeflow.usedCloudKit"
+    private static let cloudKitDisabledKey = "officeflow.cloudKitDisabled"
 
     let container: ModelContainer
 
@@ -22,6 +25,18 @@ struct OfficeFlowApp: App {
         // Marker für diesen Start setzen; wird nach erfolgreichem Öffnen entfernt.
         defaults.set(true, forKey: Self.crashMarkerKey)
 
+        // Saß der Absturz in einem Start mit aktiver iCloud-Synchronisierung,
+        // bleibt der Sync dauerhaft aus – die App öffnet dadurch immer.
+        if crashedLastLaunch, defaults.bool(forKey: Self.usedCloudKitKey) {
+            defaults.set(true, forKey: Self.cloudKitDisabledKey)
+        }
+
+        // Synchronisierung erst einschalten, wenn die App auf diesem Gerät
+        // bereits mindestens einmal erfolgreich gelaufen ist.
+        let syncEnabled = !defaults.bool(forKey: Self.cloudKitDisabledKey)
+            && defaults.bool(forKey: Self.launchOKKey)
+            && FileManager.default.ubiquityIdentityToken != nil
+
         let schema = Schema([
             OfficeDocument.self,
             DocumentAttachment.self,
@@ -31,16 +46,17 @@ struct OfficeFlowApp: App {
         ])
 
         var resolved: ModelContainer?
+        var usedCloudKit = false
 
-        // Lokale Speicherung – bewusst ohne CloudKit, damit der Start auf
-        // jedem Gerät garantiert funktioniert. Synchronisierung kommt später
-        // als separates Feature zurück.
-        resolved = try? ModelContainer(
-            for: schema,
-            configurations: [ModelConfiguration(schema: schema)]
-        )
+        if syncEnabled {
+            resolved = try? ModelContainer(
+                for: schema,
+                configurations: [ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)]
+            )
+            usedCloudKit = (resolved != nil)
+        }
         if resolved == nil {
-            // Fallback: lokale Speicherung ohne Synchronisierung.
+            // Lokale Speicherung ohne Synchronisierung.
             resolved = try? ModelContainer(
                 for: schema,
                 configurations: [ModelConfiguration(schema: schema)]
@@ -53,6 +69,7 @@ struct OfficeFlowApp: App {
                 configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
             )
         }
+        defaults.set(usedCloudKit, forKey: Self.usedCloudKitKey)
         container = resolved!
     }
 
