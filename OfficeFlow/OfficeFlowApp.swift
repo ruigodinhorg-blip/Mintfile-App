@@ -17,7 +17,8 @@ struct OfficeFlowApp: App {
             OfficeDocument.self,
             DocumentAttachment.self,
             DocumentCategory.self,
-            Letter.self
+            Letter.self,
+            LetterContact.self
         ])
         do {
             // iCloud-Synchronisierung über CloudKit, wenn verfügbar.

@@ -336,3 +336,61 @@ final class Letter {
         self.updatedAt = updatedAt
     }
 }
+
+
+
+// MARK: - Adressbuch
+
+/// Ein gespeicherter Empfänger für Briefe.
+@Model
+final class LetterContact {
+    var name: String = ""
+    var street: String = ""
+    var postalCode: String = ""
+    var city: String = ""
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
+
+    init(name: String = "",
+         street: String = "",
+         postalCode: String = "",
+         city: String = "",
+         createdAt: Date = Date()) {
+        self.name = name
+        self.street = street
+        self.postalCode = postalCode
+        self.city = city
+        self.createdAt = createdAt
+    }
+
+    /// "Lindenstraße 12, 50667 Köln" für die Liste.
+    var addressLine: String {
+        let place = [postalCode, city]
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return [street, place]
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    /// Mehrzeilige Adresse für den Briefkopf.
+    var letterAddress: String {
+        [name, street, [postalCode, city]
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
+    /// Initialen für den Avatar-Kreis, z. B. "MS".
+    var initials: String {
+        let words = name.split(separator: " ", omittingEmptySubsequences: true)
+        guard let first = words.first else { return "?" }
+        let second = words.count > 1 ? words[1] : nil
+        let letters = String(first.prefix(1)) + (second.map { String($0.prefix(1)) } ?? "")
+        return letters.uppercased()
+    }
+}

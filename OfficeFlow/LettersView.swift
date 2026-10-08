@@ -50,7 +50,13 @@ struct LettersView: View {
         .navigationTitle("Briefe")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink {
+                    AddressBookView()
+                } label: {
+                    Label("Adressbuch", systemImage: "person.crop.circle")
+                }
+
                 Button {
                     showingNew = true
                 } label: {
@@ -175,6 +181,12 @@ struct LetterEditorView: View {
                         .lineLimit(1 ... 3)
                 }
                 Section("Empfänger") {
+                    Button {
+                        showingContactPicker = true
+                    } label: {
+                        Label("Empfänger aus Adressbuch wählen", systemImage: "person.crop.circle")
+                    }
+
                     TextField("Name\nStraße Hausnummer\nPLZ Ort", text: $recipientAddress, axis: .vertical)
                         .lineLimit(1 ... 6)
                 }
