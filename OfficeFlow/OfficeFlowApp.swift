@@ -38,6 +38,14 @@ struct OfficeFlowApp: App {
             defaults.set(true, forKey: Self.cloudKitDisabledKey)
         }
 
+        // Letzte Schutzstufe: Nach vier Abstürzen hintereinander ist sehr
+        // wahrscheinlich die lokale Datenbank beschädigt oder nicht mehr
+        // migrierbar. Dann wird sie zurückgesetzt, damit die App garantiert
+        // wieder startet.
+        if crashStreak >= 4 {
+            Self.removeDefaultStore()
+        }
+
         // Synchronisierung erst einschalten, wenn die App auf diesem Gerät
         // bereits mindestens einmal erfolgreich gelaufen ist – und niemals
         // direkt nach einem Absturz (Safe-Mode-Start ohne Sync).
@@ -80,7 +88,32 @@ struct OfficeFlowApp: App {
             )
         }
         defaults.set(usedCloudKit, forKey: Self.usedCloudKitKey)
-        container = resolved!
+        if resolved == nil {
+            // Sollte theoretisch nie eintreten: In-Memory-Container als
+            // letztes Auffangnetz, damit die App niemals am Start scheitert.
+            resolved = try? ModelContainer(
+                for: schema,
+                configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+            )
+        }
+        container = resolved ?? (try! ModelContainer(
+            for: Schema([OfficeDocument.self]),
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+        ))
+    }
+
+    /// Löscht die Standard-SwiftData-Datenbank (inkl. WAL/SHM und
+    /// CloudKit-Zusatzdateien), um eine nicht mehr öffnenbare Datenbank
+    /// zurückzusetzen.
+    private static func removeDefaultStore() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        guard let support else { return }
+        let storeURL = support.appendingPathComponent("default.store")
+        let suffixes = ["", "-wal", "-shm", "-ckAsset"]
+        for suffix in suffixes {
+            let url = URL(fileURLWithPath: storeURL.path + suffix)
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     var body: some Scene {
