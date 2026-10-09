@@ -447,13 +447,16 @@ struct ICloudImportView: View {
 
     private func loadContacts() {
         let keys: [CNKeyDescriptor] = [
-            CNContactNamePrefixKey, CNContactGivenNameKey, CNContactMiddleNameKey,
-            CNContactFamilyNameKey, CNContactOrganizationNameKey,
-            CNContactPostalAddressesKey
+            CNContactNamePrefixKey as CNKeyDescriptor,
+            CNContactGivenNameKey as CNKeyDescriptor,
+            CNContactMiddleNameKey as CNKeyDescriptor,
+            CNContactFamilyNameKey as CNKeyDescriptor,
+            CNContactOrganizationNameKey as CNKeyDescriptor,
+            CNContactPostalAddressesKey as CNKeyDescriptor
         ]
 
         switch CNContactStore.authorizationStatus(for: .contacts) {
-        case .authorized:
+        case .authorized, .limited:
             accessState = .granted
             fetchContacts(keys)
         case .notDetermined:
@@ -653,10 +656,10 @@ struct ICloudImportView: View {
     }
 
     private func initials(for contact: CNContact) -> String {
-        let first = contact.givenName.first
-        let last = contact.familyName.first
-        let result = String((first ?? contact.organizationName.first).map { String($0) ?? "" } ?? "")
-            + String((last ?? "").map { String($0) ?? "" } ?? "")
+        var result = ""
+        if let first = contact.givenName.first { result.append(first) }
+        if let last = contact.familyName.first { result.append(last) }
+        if result.isEmpty, let first = contact.organizationName.first { result.append(first) }
         return result.isEmpty ? "?" : result.uppercased()
     }
 
