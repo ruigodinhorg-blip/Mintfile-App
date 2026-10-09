@@ -52,6 +52,12 @@ struct LettersView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 NavigationLink {
+                    MailMergeView()
+                } label: {
+                    Label("Serienbrief", systemImage: "envelope.stack")
+                }
+
+                NavigationLink {
                     LetterTemplatesView()
                 } label: {
                     Label("Briefvorlagen", systemImage: "square.on.square")
