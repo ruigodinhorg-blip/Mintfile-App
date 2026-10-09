@@ -23,6 +23,7 @@ struct ContentView: View {
     @State private var selectedDocIDs = Set<PersistentIdentifier>()
     @State private var shareItem: ShareItem?
     @State private var crashStep: String?
+    @State private var showAllDue = false
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -65,24 +66,35 @@ struct ContentView: View {
                     if filteredDocuments.isEmpty {
                         emptyState
                     } else {
-                        ForEach(filteredDocuments) { doc in
-                            if isSelectionMode {
-                                Button {
-                                    toggleSelection(doc)
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        selectionIndicator(isSelected: selectedDocIDs.contains(doc.persistentModelID))
-                                        DocumentRow(document: doc)
+                        // Alle Dokumente in einer dichten Liste – so passt viel
+                        // auf einen Blick auf den Bildschirm.
+                        VStack(spacing: 0) {
+                            ForEach(filteredDocuments) { doc in
+                                if isSelectionMode {
+                                    Button {
+                                        toggleSelection(doc)
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            selectionIndicator(isSelected: selectedDocIDs.contains(doc.persistentModelID))
+                                            compactDocumentRow(doc)
+                                        }
                                     }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    NavigationLink(value: doc) {
+                                        compactDocumentRow(doc)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
-                            } else {
-                                NavigationLink(value: doc) {
-                                    DocumentRow(document: doc)
+                                if doc != filteredDocuments.last {
+                                    Divider().padding(.leading, 54)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color(.secondarySystemGroupedBackground))
+                        )
                     }
                 }
                 .padding(.horizontal)
@@ -318,43 +330,44 @@ struct ContentView: View {
     // MARK: - Summary
 
     private var summaryCard: some View {
-        HStack(spacing: 10) {
-            statBlock(value: documents.count,
-                      label: "Gesamt",
-                      icon: "tray.full.fill",
-                      color: .accentColor)
-            statBlock(value: documents.filter { $0.status == .inBearbeitung }.count,
-                      label: "In Bearbeitung",
-                      icon: "pencil.circle.fill",
-                      color: .orange)
-            statBlock(value: dueSoonCount,
-                      label: "Fällig",
-                      icon: "clock.badge.exclamationmark.fill",
-                      color: .red)
+        HStack(spacing: 0) {
+            summaryStat(value: documents.count,
+                        label: "Gesamt",
+                        icon: "tray.full.fill",
+                        color: .accentColor)
+            Divider().frame(height: 20)
+            summaryStat(value: documents.filter { $0.status == .inBearbeitung }.count,
+                        label: "In Bearbeitung",
+                        icon: "pencil.circle.fill",
+                        color: .orange)
+            Divider().frame(height: 20)
+            summaryStat(value: dueSoonCount,
+                        label: "Fällig",
+                        icon: "clock.badge.exclamationmark.fill",
+                        color: .red)
         }
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
     }
 
-    private func statBlock(value: Int, label: String, icon: String, color: Color) -> some View {
-        VStack(spacing: 6) {
+    private func summaryStat(value: Int, label: String, icon: String, color: Color) -> some View {
+        HStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(color)
             Text("\(value)")
-                .font(.title2.weight(.bold))
+                .font(.subheadline.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(.primary)
             Text(label)
-                .font(.caption2.weight(.medium))
+                .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color(.secondarySystemGroupedBackground))
-        )
     }
 
     // MARK: - Fälligkeiten
@@ -366,6 +379,10 @@ struct ContentView: View {
                 return doc.status != .archiviert && doc.status != .genehmigt
             }
             .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+    }
+
+    private var visibleDueDocuments: [OfficeDocument] {
+        showAllDue ? dueDocuments : Array(dueDocuments.prefix(3))
     }
 
     private var dueSection: some View {
@@ -387,11 +404,25 @@ struct ContentView: View {
             }
             .padding(.bottom, 6)
 
-            ForEach(dueDocuments) { doc in
+            ForEach(visibleDueDocuments) { doc in
                 dueRow(doc)
-                if doc != dueDocuments.last {
+                if doc != visibleDueDocuments.last {
                     Divider()
                 }
+            }
+
+            if dueDocuments.count > 3 {
+                Button {
+                    withAnimation(.snappy) { showAllDue.toggle() }
+                } label: {
+                    Label(showAllDue ? "Weniger anzeigen"
+                                     : "Alle \(dueDocuments.count) anzeigen",
+                          systemImage: showAllDue ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
             }
         }
         .padding(14)
@@ -465,21 +496,20 @@ struct ContentView: View {
     // MARK: - Filters
 
     private var filterBars: some View {
-        VStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    statusChip(nil, label: "Alle", icon: "square.grid.2x2")
-                    ForEach(DocStatus.allCases) { s in
-                        statusChip(s, label: s.rawValue, icon: s.icon)
-                    }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                statusChip(nil, label: "Alle", icon: "square.grid.2x2")
+                ForEach(DocStatus.allCases) { s in
+                    statusChip(s, label: s.rawValue, icon: s.icon)
                 }
-            }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(allCategories, id: \.self) { c in
-                        categoryChip(c)
-                    }
+                Rectangle()
+                    .fill(Color(.separator))
+                    .frame(width: 1, height: 18)
+                    .padding(.horizontal, 2)
+
+                ForEach(allCategories, id: \.self) { c in
+                    categoryChip(c)
                 }
             }
         }
@@ -517,6 +547,54 @@ struct ContentView: View {
                 .foregroundStyle(isSelected ? .white : .primary)
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Kompakte Dokumentzeile
+
+    /// Schlanke Zeile für die Übersicht: Symbol, Titel, Kategorie · Datum und
+    /// Status in einer Zeile – weniger Details, mehr Dokumente im Blick.
+    private func compactDocumentRow(_ doc: OfficeDocument) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: doc.category.icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(doc.category.color)
+                )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(doc.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text("\(doc.category.name) · \(doc.updatedAt, style: .date)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            if let due = doc.dueDate, doc.status != .archiviert, doc.isOverdue {
+                Image(systemName: "clock.badge.exclamationmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.red)
+            }
+
+            Text(doc.status.rawValue)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(doc.status.color)
+                .lineLimit(1)
+
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
     }
 
     // MARK: - Empty state
