@@ -396,3 +396,38 @@ final class LetterContact {
         return letters.uppercased()
     }
 }
+
+// MARK: - Dokumentvorlagen
+
+/// Eine wiederverwendbare Vorlage für wiederkehrende Dokumente.
+@Model
+final class DocumentTemplate {
+    var title: String = ""
+    var templateContent: String = ""
+    var categoryRaw: String = Category.sonstiges.rawValue
+    var tags: [String] = []
+    var categoryRef: DocumentCategory?
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
+    var updatedAt: Date = Date(timeIntervalSince1970: 0)
+
+    var category: DocCategory {
+        if let ref = categoryRef { return .custom(ref) }
+        return .builtIn(Category(rawValue: categoryRaw) ?? .sonstiges)
+    }
+
+    init(title: String,
+         templateContent: String,
+         categoryRaw: String,
+         tags: [String],
+         categoryRef: DocumentCategory? = nil,
+         createdAt: Date = Date(),
+         updatedAt: Date = Date()) {
+        self.title = title
+        self.templateContent = templateContent
+        self.categoryRaw = categoryRaw
+        self.tags = tags
+        self.categoryRef = categoryRef
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}

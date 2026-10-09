@@ -14,6 +14,7 @@ struct DocumentFormView: View {
     let document: OfficeDocument?
 
     @Query(sort: \DocumentCategory.createdAt) private var customCategories: [DocumentCategory]
+    @Query(sort: \DocumentTemplate.title) private var templates: [DocumentTemplate]
 
     @State private var title = ""
     @State private var content = ""
@@ -37,6 +38,27 @@ struct DocumentFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if document == nil && !templates.isEmpty {
+                    Section {
+                        Menu {
+                            ForEach(templates) { template in
+                                Button {
+                                    apply(template)
+                                } label: {
+                                    Label(template.title, systemImage: template.category.icon)
+                                }
+                            }
+                        } label: {
+                            Label("Vorlage übernehmen", systemImage: "square.on.square")
+                                .foregroundStyle(.tint)
+                        }
+                    } header: {
+                        Text("Vorlage")
+                    } footer: {
+                        Text("Füllt Titel, Kategorie, Inhalt und Schlagwörter der gewählten Vorlage vor.")
+                    }
+                }
+
                 Section("Allgemein") {
                     TextField("Titel", text: $title)
 
@@ -127,6 +149,13 @@ struct DocumentFormView: View {
                 }
             }
         }
+    }
+
+    private func apply(_ template: DocumentTemplate) {
+        title = template.title
+        content = template.templateContent
+        category = template.category
+        tagsText = template.tags.joined(separator: ", ")
     }
 
     private func loadExisting() {

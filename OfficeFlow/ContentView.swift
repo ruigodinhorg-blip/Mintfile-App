@@ -111,6 +111,12 @@ struct ContentView: View {
                     } label: {
                         Label("Briefe", systemImage: "envelope.fill")
                     }
+
+                    NavigationLink {
+                        TemplatesView()
+                    } label: {
+                        Label("Vorlagen", systemImage: "square.stack.3d.up.fill")
+                    }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {

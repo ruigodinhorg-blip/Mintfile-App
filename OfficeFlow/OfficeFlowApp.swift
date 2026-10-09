@@ -42,7 +42,8 @@ struct OfficeFlowApp: App {
             DocumentAttachment.self,
             DocumentCategory.self,
             Letter.self,
-            LetterContact.self
+            LetterContact.self,
+            DocumentTemplate.self
         ])
 
         var resolved: ModelContainer?
