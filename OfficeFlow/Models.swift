@@ -118,18 +118,26 @@ final class OfficeDocument {
 @Model
 final class DocumentAttachment {
     var imageData: Data = Data()
+    /// PDF-Anhang (z. B. als PDF gespeicherte E-Mail). Leer = Foto/Scan.
+    var pdfData: Data = Data()
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var document: OfficeDocument?
 
-    init(imageData: Data, createdAt: Date = Date(), document: OfficeDocument? = nil) {
+    init(imageData: Data = Data(),
+         createdAt: Date = Date(),
+         document: OfficeDocument? = nil,
+         pdfData: Data = Data()) {
         self.imageData = imageData
         self.createdAt = createdAt
         self.document = document
+        self.pdfData = pdfData
     }
 
     var image: UIImage? {
         UIImage(data: imageData)
     }
+
+    var isPDF: Bool { !pdfData.isEmpty }
 }
 
 enum AttachmentStore {

@@ -94,6 +94,12 @@ struct ContentView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
+                    NavigationLink {
+                        AutoFilingView()
+                    } label: {
+                        Label("Auto-Ablage", systemImage: "arrow.down.doc.fill")
+                    }
+
                     Button {
                         showingCategories = true
                     } label: {

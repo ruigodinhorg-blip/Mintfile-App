@@ -411,7 +411,30 @@ struct DocumentDetailView: View {
 
     private func attachmentThumbnail(_ attachment: DocumentAttachment, index: Int) -> some View {
         Group {
-            if let image = attachment.image {
+            if attachment.isPDF {
+                ZStack(alignment: .bottomLeading) {
+                    if let thumbnail = attachment.pdfThumbnail {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        Rectangle()
+                            .fill(Color(.tertiarySystemFill))
+                            .overlay(
+                                Image(systemName: "doc.richtext")
+                                    .font(.system(size: 24))
+                                    .foregroundStyle(.tertiary)
+                            )
+                    }
+                    Label("PDF", systemImage: "doc.richtext.fill")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.55)))
+                        .foregroundStyle(.white)
+                        .padding(6)
+                }
+            } else if let image = attachment.image {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
@@ -505,14 +528,17 @@ struct AttachmentViewerView: View {
 
     @ViewBuilder
     private func viewerImage(_ attachment: DocumentAttachment) -> some View {
-        if let image = attachment.image {
+        if attachment.isPDF, let pdfDocument = attachment.pdfDocument {
+            PDFKitView(document: pdfDocument)
+                .padding(.vertical, 40)
+        } else if let image = attachment.image {
             Image(uiImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
         } else {
-            ContentUnavailableView("Foto nicht verfügbar", systemImage: "photo")
+            ContentUnavailableView("Anhang nicht verfügbar", systemImage: "photo")
         }
     }
 }

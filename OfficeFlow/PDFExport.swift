@@ -7,6 +7,7 @@ import SwiftUI
 import SwiftData
 import UIKit
 import CoreText
+import PDFKit
 
 // MARK: - Teilen
 
@@ -190,6 +191,186 @@ enum DocumentPDFComposer {
             return url
         } catch {
             return nil
+        }
+    }
+}
+
+// MARK: - E-Mail als PDF
+
+enum MailPDFComposer {
+
+    /// Erzeugt ein A4-PDF einer E-Mail mit Kopfdaten (Von, An, Datum, Betreff)
+    /// und dem Nachrichtentext, damit Mails dauerhaft in der Ablage liegen.
+    static func makeMailPDF(sender: String,
+                            recipient: String,
+                            sentAt: Date?,
+                            subject: String,
+                            body: String) -> Data? {
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSubject = subject.trimmingCharacters(in: .whitespaces)
+        guard !trimmedBody.isEmpty || !trimmedSubject.isEmpty else { return nil }
+
+        let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // A4 (72 dpi)
+        let margin: CGFloat = 52
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+
+        let data = renderer.pdfData { context in
+            let cg = context.cgContext
+            var pageNumber = 0
+
+            func beginPage() {
+                context.beginPage()
+                pageNumber += 1
+
+                let footerFont = UIFont.systemFont(ofSize: 8)
+                let footerLeft = NSAttributedString(
+                    string: "Mintfile · E-Mail-Ablage",
+                    attributes: [.font: footerFont, .foregroundColor: UIColor.gray])
+                footerLeft.draw(at: CGPoint(x: margin, y: pageRect.height - margin + 18))
+
+                let footerRight = NSAttributedString(
+                    string: "Seite \(pageNumber)",
+                    attributes: [.font: footerFont, .foregroundColor: UIColor.gray])
+                let rightSize = footerRight.size()
+                footerRight.draw(at: CGPoint(x: pageRect.width - margin - rightSize.width,
+                                             y: pageRect.height - margin + 18))
+            }
+
+            func drawWrapped(_ string: String,
+                             font: UIFont,
+                             color: UIColor,
+                             y: CGFloat) -> CGFloat {
+                let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+                let attributed = NSAttributedString(string: string, attributes: attributes)
+                let width = pageRect.width - 2 * margin
+                let bounds = attributed.boundingRect(
+                    with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    context: nil)
+                let height = ceil(bounds.height)
+                attributed.draw(
+                    with: CGRect(x: margin, y: y, width: width, height: height),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    context: nil)
+                return height
+            }
+
+            beginPage()
+            var y = margin
+
+            y += drawWrapped(trimmedSubject.isEmpty ? "E-Mail" : trimmedSubject,
+                             font: .boldSystemFont(ofSize: 22),
+                             color: .black,
+                             y: y)
+            y += 20
+
+            let metaFont = UIFont.systemFont(ofSize: 11)
+            func meta(_ label: String, _ value: String) {
+                guard !value.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                let labelAttr = NSAttributedString(
+                    string: "\(label):  ",
+                    attributes: [.font: metaFont, .foregroundColor: UIColor.gray])
+                let valueAttr = NSAttributedString(
+                    string: value,
+                    attributes: [.font: metaFont, .foregroundColor: UIColor.darkGray])
+                labelAttr.draw(at: CGPoint(x: margin, y: y))
+                valueAttr.draw(at: CGPoint(x: margin + labelAttr.size().width, y: y))
+                y += 17
+            }
+
+            if let sent = sentAt {
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "de_DE")
+                formatter.dateFormat = "d. MMMM yyyy, HH:mm"
+                meta("Datum", formatter.string(from: sent))
+            }
+            meta("Von", sender.trimmingCharacters(in: .whitespaces))
+            meta("An", recipient.trimmingCharacters(in: .whitespaces))
+
+            cg.setStrokeColor(UIColor(white: 0.8, alpha: 1).cgColor)
+            cg.setLineWidth(0.8)
+            cg.move(to: CGPoint(x: margin, y: y))
+            cg.addLine(to: CGPoint(x: pageRect.width - margin, y: y))
+            cg.strokePath()
+            y += 22
+
+            guard !trimmedBody.isEmpty else { return }
+
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = 4
+            let text = NSAttributedString(
+                string: trimmedBody,
+                attributes: [
+                    .font: UIFont.systemFont(ofSize: 12),
+                    .foregroundColor: UIColor.darkGray,
+                    .paragraphStyle: paragraph
+                ])
+
+            let framesetter = CTFramesetterCreateWithAttributedString(text as CFAttributedString)
+            var location = 0
+            while location < text.length {
+                if location > 0 {
+                    beginPage()
+                    y = margin
+                }
+                let textRect = CGRect(x: margin,
+                                      y: y,
+                                      width: pageRect.width - 2 * margin,
+                                      height: pageRect.height - margin - y)
+                guard textRect.height > 20 else { break }
+                let path = CGPath(rect: textRect, transform: nil)
+                let frame = CTFramesetterCreateFrame(
+                    framesetter,
+                    CFRange(location: location, length: 0),
+                    path,
+                    nil)
+                cg.saveGState()
+                cg.textMatrix = .identity
+                CTFrameDraw(frame, cg)
+                cg.restoreGState()
+
+                let visible = CTFrameGetVisibleStringRange(frame)
+                if visible.length == 0 { break }
+                location = visible.location + visible.length
+            }
+        }
+
+        return data
+    }
+}
+
+// MARK: - PDF-Anhänge
+
+extension DocumentAttachment {
+
+    var pdfDocument: PDFDocument? {
+        guard isPDF else { return nil }
+        return PDFDocument(data: pdfData)
+    }
+
+    /// Vorschau der ersten PDF-Seite für die Thumbnail-Galerie.
+    var pdfThumbnail: UIImage? {
+        guard let page = pdfDocument?.page(at: 0) else { return nil }
+        return page.thumbnail(of: CGSize(width: 400, height: 566), for: .mediaBox)
+    }
+}
+
+/// PDF-Betrachter für den Vollbild-Viewer der Anhänge.
+struct PDFKitView: UIViewRepresentable {
+    let document: PDFDocument
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.backgroundColor = .black
+        view.document = document
+        return view
+    }
+
+    func updateUIView(_ uiView: PDFView, context: Context) {
+        if uiView.document !== document {
+            uiView.document = document
         }
     }
 }
