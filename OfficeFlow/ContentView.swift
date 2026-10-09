@@ -710,16 +710,33 @@ struct EmergencyView: View {
 struct DiagnosticLaunchView: View {
     @State private var log: [String] = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
     @State private var results: [String: String] = [:]
+    @State private var iosVersion = ""
+    @State private var freeDisk = ""
+    @State private var fileWrite = "wird geprüft …"
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Label("Prüfversion A2", systemImage: "waveform.path.ecg")
+                Label("Prüfversion A3", systemImage: "waveform.path.ecg")
                     .font(.headline)
 
                 Text("Wenn du diesen Bildschirm siehst, läuft das Programm selbst. Tippe die Tests der Reihe nach an. Schließt sich die App bei einem Test, weiß das Protokoll beim nächsten Start, welcher Test es war.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Gerät", systemImage: "iphone.gen3")
+                        .font(.subheadline.weight(.semibold))
+                    Text("iOS: \(iosVersion.isEmpty ? "…" : iosVersion)")
+                        .font(.caption2.monospaced())
+                    Text("Freier Speicher: \(freeDisk.isEmpty ? "…" : freeDisk)")
+                        .font(.caption2.monospaced())
+                    Text("Datei-Test: \(fileWrite)")
+                        .font(.caption2.monospaced())
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
 
                 testButton("1 · Datenbank minimal (nur im Speicher)") {
                     let schema = Schema([OfficeDocument.self])
@@ -801,6 +818,7 @@ struct DiagnosticLaunchView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
+        .task { gatherDeviceInfo() }
     }
 
     private func testButton(_ title: String, _ attempt: @escaping () throws -> Void) -> some View {
@@ -813,8 +831,11 @@ struct DiagnosticLaunchView: View {
                 OfficeFlowApp.appendLog("Test erfolgreich: \(title)")
                 log = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
             } catch {
-                results[title] = "\(title) → Fehler: \(error.localizedDescription)"
-                OfficeFlowApp.appendLog("Test fehlgeschlagen: \(title) – \(error.localizedDescription)")
+                // Vollständige Fehlerdarstellung statt Kurzform: zeigt die
+                // eigentliche SwiftData-Fehlerart samt zugrundeliegender Ursache.
+                let detail = String(describing: error)
+                results[title] = "\(title) → Fehler: \(detail)"
+                OfficeFlowApp.appendLog("Test fehlgeschlagen: \(title) – \(detail)")
                 log = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
             }
         } label: {
@@ -826,5 +847,28 @@ struct DiagnosticLaunchView: View {
         }
         .buttonStyle(.plain)
         .tint(.accentColor)
+    }
+
+    private func gatherDeviceInfo() {
+        iosVersion = ProcessInfo.processInfo.operatingSystemVersionString
+
+        if let values = try? URL(fileURLWithPath: NSHomeDirectory())
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+           let bytes = values.volumeAvailableCapacityForImportantUsage {
+            freeDisk = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        } else {
+            freeDisk = "nicht ermittelbar"
+        }
+
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("officeflow-diag-write.txt")
+        do {
+            try Data("mintfile".utf8).write(to: url)
+            try? FileManager.default.removeItem(at: url)
+            fileWrite = "erfolgreich ✓"
+        } catch {
+            fileWrite = "fehlgeschlagen – \(String(describing: error))"
+        }
     }
 }
