@@ -10,6 +10,11 @@ import SwiftData
 
 @main
 struct OfficeFlowApp: App {
+    // Prüfmodus: Der App-Start zeigt ausschließlich den Testbildschirm und
+    // verzichtet komplett auf den Aufbau der Datenbank, um zu prüfen, ob das
+    // Programm überhaupt auf dem Gerät läuft.
+    private static let diagnosticBuild = true
+
     private static let crashMarkerKey = "officeflow.launchCrashed"
     private static let launchOKKey = "officeflow.didLaunchOK"
     private static let usedCloudKitKey = "officeflow.usedCloudKit"
@@ -21,9 +26,17 @@ struct OfficeFlowApp: App {
     private static let schemaVariantKey = "officeflow.schemaVariant"
     private static let preferredVariantKey = "officeflow.preferredVariant"
 
-    let container: ModelContainer
+    private var container: ModelContainer?
 
     init() {
+        if Self.diagnosticBuild {
+            var log = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
+            log.append("App-Initialisierung abgeschlossen (\(Self.timeStamp()))")
+            if log.count > 40 { log = Array(log.suffix(40)) }
+            UserDefaults.standard.set(log, forKey: "officeflow.launchLog")
+            return
+        }
+
         let defaults = UserDefaults.standard
         // Wenn der Marker vom letzten Start noch vorhanden ist, ist die App
         // beim letzten Öffnen abgestürzt – dann starten wir vorsichtig.
@@ -163,16 +176,33 @@ struct OfficeFlowApp: App {
         defaults.set("container", forKey: Self.lastStepKey)
     }
 
+    static func timeStamp() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter.string(from: Date())
+    }
+
+    static func appendLog(_ entry: String) {
+        var log = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
+        log.append("\(timeStamp()) · \(entry)")
+        if log.count > 40 { log = Array(log.suffix(40)) }
+        UserDefaults.standard.set(log, forKey: "officeflow.launchLog")
+    }
+
     var body: some Scene {
         WindowGroup {
-            Group {
-                if UserDefaults.standard.bool(forKey: Self.emergencyModeKey) {
-                    EmergencyView()
-                } else {
-                    ContentView()
+            if Self.diagnosticBuild {
+                DiagnosticLaunchView()
+            } else {
+                Group {
+                    if UserDefaults.standard.bool(forKey: Self.emergencyModeKey) {
+                        EmergencyView()
+                    } else {
+                        ContentView()
+                    }
                 }
+                .modelContainer(container!)
             }
-            .modelContainer(container)
         }
     }
 

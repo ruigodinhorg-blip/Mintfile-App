@@ -700,3 +700,131 @@ struct EmergencyView: View {
         .background(Color(.systemGroupedBackground))
     }
 }
+
+// MARK: - Prüfversion
+
+/// Unabhängiger Testbildschirm der Prüfversion: zeigt, ob das Programm
+/// überhaupt läuft, und versucht die Datenbank-Erstellung in vier Stufen.
+/// Schlägt eine Stufe fehl (App schließt sich), steht im Protokoll des
+/// nächsten Starts, welcher Test zuletzt versucht wurde.
+struct DiagnosticLaunchView: View {
+    @State private var log: [String] = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
+    @State private var results: [String: String] = [:]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Label("Prüfversion A2", systemImage: "waveform.path.ecg")
+                    .font(.headline)
+
+                Text("Wenn du diesen Bildschirm siehst, läuft das Programm selbst. Tippe die Tests der Reihe nach an. Schließt sich die App bei einem Test, weiß das Protokoll beim nächsten Start, welcher Test es war.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                testButton("1 · Datenbank minimal (nur im Speicher)") {
+                    let schema = Schema([OfficeDocument.self])
+                    _ = try ModelContainer(for: schema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+                }
+
+                testButton("2 · Datenbank vollständig (nur im Speicher)") {
+                    let schema = Schema([
+                        OfficeDocument.self,
+                        DocumentAttachment.self,
+                        DocumentCategory.self,
+                        Letter.self,
+                        LetterContact.self,
+                        DocumentTemplate.self
+                    ])
+                    _ = try ModelContainer(for: schema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+                }
+
+                testButton("3 · Datenbank vollständig mit Test-Datei") {
+                    let schema = Schema([
+                        OfficeDocument.self,
+                        DocumentAttachment.self,
+                        DocumentCategory.self,
+                        Letter.self,
+                        LetterContact.self,
+                        DocumentTemplate.self
+                    ])
+                    let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                    let url = dir.appendingPathComponent("officeflow-diag.store")
+                    _ = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+                }
+
+                testButton("4 · Echte Standard-Datenbankdatei") {
+                    let schema = Schema([
+                        OfficeDocument.self,
+                        DocumentAttachment.self,
+                        DocumentCategory.self,
+                        Letter.self,
+                        LetterContact.self,
+                        DocumentTemplate.self
+                    ])
+                    _ = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema)])
+                }
+
+                if !results.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(results.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
+                            Text(value)
+                                .font(.caption)
+                                .foregroundStyle(value.contains("erfolgreich") ? Color.green : Color.red)
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Protokoll")
+                        .font(.subheadline.weight(.semibold))
+                    if log.isEmpty {
+                        Text("Noch keine Einträge.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(log.reversed().prefix(20).enumerated()), id: \.offset) { _, entry in
+                            Text(entry)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("Protokoll löschen") {
+                        UserDefaults.standard.set([String](), forKey: "officeflow.launchLog")
+                        log = []
+                        results = [:]
+                    }
+                    .font(.caption)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
+            }
+            .padding()
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private func testButton(_ title: String, _ attempt: @escaping () throws -> Void) -> some View {
+        Button {
+            OfficeFlowApp.appendLog("Test gestartet: \(title)")
+            log = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
+            do {
+                try attempt()
+                results[title] = "\(title) → erfolgreich"
+                OfficeFlowApp.appendLog("Test erfolgreich: \(title)")
+                log = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
+            } catch {
+                results[title] = "\(title) → Fehler: \(error.localizedDescription)"
+                OfficeFlowApp.appendLog("Test fehlgeschlagen: \(title) – \(error.localizedDescription)")
+                log = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
+            }
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.14)))
+        }
+        .buttonStyle(.plain)
+        .tint(.accentColor)
+    }
+}
