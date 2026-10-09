@@ -205,17 +205,35 @@ struct LetterEditorView: View {
                         }
                     }
                     if let postage {
-                        Text("\(postage.info). Oben rechts auf der DIN-A4-Seite wird ein Porto-Feld gedruckt – die Briefmarke mit Wertangabe wird dort aufgeklebt.")
+                        Text("\(postage.info). Das Porto-Feld wird im Anschriftenfeld oben rechts gedruckt – rechtsbündig am rechten Rand, Oberkante 45 mm von der Blattoberkante, so wie es die Frankiervorgabe der Deutschen Post verlangt. Die Briefmarke mit Wertangabe wird dort aufgeklebt.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         Text(PostageFormat.normNote)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+
+                    // Direkte Verbindung zum e-Porto der Deutschen Post:
+                    // Internetmarke dort kaufen und auf das Porto-Feld drucken.
+                    Link(destination: URL(string: "https://www.eporto.de")!) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.up.forward.square")
+                                .foregroundStyle(Color.accentColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Internetmarke bei e-Porto kaufen")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                Text("Offizielles Porto-Portal der Deutschen Post")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                    }
                 } header: {
                     Text("Porto")
                 } footer: {
-                    Text("Das Porto-Feld (40 × 30 mm) erscheint oben rechts auf dem Brief, wo es DIN 5008 vorsieht. Der aufgedruckte Betrag entspricht der neuen Frankierungsnorm der Deutschen Post.")
+                    Text("Das Porto-Feld (74 × 30 mm) sitzt in der Frankierzone im Anschriftenfeld oben rechts – exakt nach Vorgabe der Deutschen Post (DIN 5008). Die Internetmarke von e-Porto trägt bereits die Wertangabe und darf direkt aufgedruckt werden.")
                 }
             }
             .navigationTitle(letter == nil ? "Neuer Brief" : "Brief bearbeiten")

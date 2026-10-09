@@ -12,8 +12,10 @@ import SwiftData
 enum LetterPDFComposer {
 
     /// Erzeugt einen Brief im DIN-A4-Format (595,28 × 841,89 pt) nach DIN 5008.
-    /// Optional wird oben rechts ein Porto-Feld (40 × 30 mm) mit dem gewählten
-    /// Porto-Format aufgedruckt, auf das die Briefmarke bzw. Internetmarke kommt.
+    /// Optional wird im Anschriftenfeld oben rechts ein Porto-Feld aufgedruckt –
+    /// exakt in der Frankierzone der Deutschen Post (rechtsbündig am rechten
+    /// Rand, Oberkante 45 mm von der Oberkante des Blattes) –, auf das die
+    /// Briefmarke bzw. die über e-Porto gekaufte Internetmarke kommt.
     static func makePDF(senderName: String,
                         senderAddress: String,
                         recipientAddress: String,
@@ -66,13 +68,16 @@ enum LetterPDFComposer {
                                              y: pageRect.height - 40))
             }
 
-            // Porto-Feld oben rechts (40 × 30 mm), gestrichelt wie ein Freistempel-Feld
+            // Porto-Feld in der Frankierzone der Deutschen Post: im
+            // Anschriftenfeld oben rechts, rechtsbündig am rechten Rand,
+            // Oberkante 45 mm von der Blattoberkante (74 × 30 mm).
             func drawPostageBox() {
                 guard let postage else { return }
-                let boxWidth: CGFloat = 113.4   // 40 mm
-                let boxHeight: CGFloat = 85.0   // 30 mm
+                let mm: CGFloat = 2.8346  // Punkt pro Millimeter
+                let boxWidth: CGFloat = 74 * mm
+                let boxHeight: CGFloat = 30 * mm
                 let boxRect = CGRect(x: pageRect.width - rightMargin - boxWidth,
-                                     y: topMargin,
+                                     y: 45 * mm,
                                      width: boxWidth,
                                      height: boxHeight)
 
@@ -90,30 +95,39 @@ enum LetterPDFComposer {
                     attributes: [.font: UIFont.boldSystemFont(ofSize: 9),
                                  .foregroundColor: UIColor.gray])
                 title.draw(at: CGPoint(x: boxRect.midX - title.size().width / 2,
-                                       y: boxRect.minY + 6))
+                                       y: boxRect.minY + 8))
 
                 let format = NSAttributedString(
                     string: postage.rawValue,
                     attributes: [.font: UIFont.systemFont(ofSize: 9),
                                  .foregroundColor: UIColor.gray])
                 format.draw(at: CGPoint(x: boxRect.midX - format.size().width / 2,
-                                        y: boxRect.minY + 20))
+                                        y: boxRect.minY + 24))
 
                 // Neue Norm: Nur Briefmarken mit Wertangabe sind gültig –
                 // daher steht der Frankierwert in Euro deutlich im Feld.
                 let price = NSAttributedString(
                     string: postage.price,
-                    attributes: [.font: UIFont.boldSystemFont(ofSize: 15),
+                    attributes: [.font: UIFont.boldSystemFont(ofSize: 17),
                                  .foregroundColor: UIColor.black])
                 price.draw(at: CGPoint(x: boxRect.midX - price.size().width / 2,
-                                       y: boxRect.minY + 38))
+                                       y: boxRect.minY + 44))
 
                 let hint = NSAttributedString(
                     string: "Marke mit Wertangabe aufdrucken",
                     attributes: [.font: UIFont.systemFont(ofSize: 6.5),
                                  .foregroundColor: UIColor(white: 0.55, alpha: 1)])
                 hint.draw(at: CGPoint(x: boxRect.midX - hint.size().width / 2,
-                                      y: boxRect.minY + 66))
+                                      y: boxRect.minY + 70))
+
+                // Direkte Verbindung zum e-Porto der Deutschen Post: Die
+                // Internetmarke lässt sich dort kaufen und hier aufdrucken.
+                let ePorto = NSAttributedString(
+                    string: "Internetmarke: eporto.de",
+                    attributes: [.font: UIFont.systemFont(ofSize: 6.5),
+                                 .foregroundColor: UIColor(white: 0.55, alpha: 1)])
+                ePorto.draw(at: CGPoint(x: boxRect.midX - ePorto.size().width / 2,
+                                        y: boxRect.minY + 80))
             }
 
             func drawWrapped(_ string: String,
@@ -157,7 +171,12 @@ enum LetterPDFComposer {
             }
             y += 10
 
-            // 3. Empfängeranschrift (bis zu 6 Zeilen)
+            // 3. Empfängeranschrift (bis zu 6 Zeilen); mit Porto-Feld bleibt
+            // die Anschrift links vom Frankierfeld – so wie es die Deutsche
+            // Post im Adressfeld vorsieht.
+            let addressWidth = postage != nil
+                ? textWidth - 74 * 2.8346 - 10
+                : textWidth
             let recipientLines = recipientAddress
                 .split(separator: "\n", omittingEmptySubsequences: true)
                 .prefix(6)
@@ -167,7 +186,7 @@ enum LetterPDFComposer {
                                 color: .black,
                                 x: leftMargin,
                                 y: y,
-                                width: textWidth)
+                                width: addressWidth)
                 y += 16
             }
 
