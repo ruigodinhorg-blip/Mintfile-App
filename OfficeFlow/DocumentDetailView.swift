@@ -95,10 +95,9 @@ struct DocumentDetailView: View {
                 for item in items {
                     if let rawData = try? await item.loadTransferable(type: Data.self) {
                         let data = AttachmentStore.processedData(from: rawData)
-                        modelContext.insert(DocumentAttachment(imageData: data, document: document))
+                        AttachmentStore.storeAttachment(data, for: document, in: modelContext)
                     }
                 }
-                try? modelContext.save()
                 photoSelection = []
             }
         }
@@ -404,9 +403,8 @@ struct DocumentDetailView: View {
         for page in pages {
             let raw = page.jpegData(compressionQuality: 0.9) ?? Data()
             let data = AttachmentStore.processedData(from: raw, maxDimension: 2000)
-            modelContext.insert(DocumentAttachment(imageData: data, document: document))
+            AttachmentStore.storeAttachment(data, for: document, in: modelContext)
         }
-        try? modelContext.save()
     }
 
     private func attachmentThumbnail(_ attachment: DocumentAttachment, index: Int) -> some View {

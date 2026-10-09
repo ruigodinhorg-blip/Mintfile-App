@@ -36,6 +36,10 @@ struct ContentView: View {
                 || doc.title.localizedCaseInsensitiveContains(searchText)
                 || doc.documentContent.localizedCaseInsensitiveContains(searchText)
                 || doc.tags.contains { $0.localizedCaseInsensitiveContains(searchText) }
+                // Auch der per Texterkennung erfasste Inhalt von Scans und
+                // Foto-Anhängen ist durchsuchbar – so findet man gescannte
+                // Belege über ihren Inhalt.
+                || doc.attachmentList.contains { $0.ocrText.localizedCaseInsensitiveContains(searchText) }
             let matchesCategory = selectedCategory == nil || doc.category == selectedCategory
             let matchesStatus = selectedStatus == nil || doc.status == selectedStatus
             return matchesSearch && matchesCategory && matchesStatus

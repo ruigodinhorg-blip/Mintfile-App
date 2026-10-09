@@ -7,6 +7,7 @@ import Foundation
 import SwiftUI
 import SwiftData
 import UIKit
+import Vision
 
 enum DocStatus: String, CaseIterable, Codable, Identifiable {
     case neu = "Neu"
@@ -126,6 +127,10 @@ final class DocumentAttachment {
     var imageData: Data = Data()
     /// PDF-Anhang (z. B. als PDF gespeicherte E-Mail). Leer = Foto/Scan.
     var pdfData: Data = Data()
+    /// Durch On-Device-Texterkennung erkannter Inhalt des Scans/Fotos.
+    /// Wird beim Anlegen des Anhangs ermittelt und macht gescannte Belege
+    /// über die Volltextsuche auffindbar.
+    var ocrText: String = ""
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var document: OfficeDocument?
 
@@ -168,6 +173,60 @@ enum AttachmentStore {
             target = image
         }
         return target.jpegData(compressionQuality: 0.85) ?? rawData
+    }
+
+    /// Speichert einen Anhang am Dokument und startet direkt die
+    /// On-Device-Texterkennung: Der erkannte Text wird am Anhang
+    /// gespeichert und macht den Scan über die Volltextsuche auffindbar.
+    @MainActor
+    static func storeAttachment(_ data: Data, for document: OfficeDocument?, in context: ModelContext) {
+        let attachment = DocumentAttachment(imageData: data, document: document)
+        context.insert(attachment)
+        try? context.save()
+
+        Task { @MainActor in
+            let text = await TextRecognition.recognizeText(in: data)
+            guard !text.isEmpty else { return }
+            attachment.ocrText = text
+            if let document {
+                document.updatedAt = Date()
+            }
+            try? context.save()
+        }
+    }
+}
+
+// MARK: - Texterkennung (OCR)
+
+/// On-Device-Texterkennung für Scans und Foto-Anhänge über das Vision-
+/// Framework: Läuft vollständig lokal, ohne Server und ohne Datentransfer.
+enum TextRecognition {
+    /// Erkennt den Text auf einem Bild und liefert ihn zeilenweise.
+    static func recognizeText(in data: Data) async -> String {
+        guard let image = UIImage(data: data),
+              let cgImage = image.cgImage else { return "" }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["de-DE", "en-US"]
+        request.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+
+        let results: [VNRecognizedTextObservation]? = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try handler.perform([request])
+                    continuation.resume(returning: request.results ?? [])
+                } catch {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+
+        guard let results else { return "" }
+        return results
+            .compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n")
     }
 }
 

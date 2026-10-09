@@ -218,12 +218,13 @@ struct DocumentFormView: View {
             newDoc = created
         }
 
-        // Gescannte Seiten als Anhänge sichern.
+        // Gescannte Seiten als Anhänge sichern – die Texterkennung läuft
+        // automatisch, sobald der Anhang gespeichert ist.
         let target = document ?? newDoc
         for page in pendingScans {
             let raw = page.jpegData(compressionQuality: 0.9) ?? Data()
             let data = AttachmentStore.processedData(from: raw, maxDimension: 2000)
-            modelContext.insert(DocumentAttachment(imageData: data, document: target))
+            AttachmentStore.storeAttachment(data, for: target, in: modelContext)
         }
         pendingScans = []
         try? modelContext.save()
