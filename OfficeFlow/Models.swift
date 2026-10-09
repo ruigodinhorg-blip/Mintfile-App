@@ -77,8 +77,14 @@ final class OfficeDocument {
     var reminderID: String = UUID().uuidString
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
+    // Für die iCloud-Synchronisierung muss jede Beziehung optional sein und
+    // einen Inversen-Partner haben – daher die optionale Liste hier.
     @Relationship(deleteRule: .cascade, inverse: \DocumentAttachment.document)
-    var attachments: [DocumentAttachment] = []
+    var attachments: [DocumentAttachment]? = []
+
+    var attachmentList: [DocumentAttachment] { attachments ?? [] }
+
+    // Der Inverse wird auf DocumentCategory.documents deklariert.
     var categoryRef: DocumentCategory?
 
     var category: DocCategory {
@@ -222,7 +228,9 @@ final class DocumentCategory {
     var colorName: String = "blau"
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     @Relationship(deleteRule: .nullify, inverse: \OfficeDocument.categoryRef)
-    var documents: [OfficeDocument] = []
+    var documents: [OfficeDocument]? = []
+    @Relationship(deleteRule: .nullify, inverse: \DocumentTemplate.categoryRef)
+    var templates: [DocumentTemplate]? = []
 
     init(name: String, iconName: String, colorName: String, createdAt: Date = Date()) {
         self.name = name
@@ -414,6 +422,7 @@ final class DocumentTemplate {
     var templateContent: String = ""
     var categoryRaw: String = Category.sonstiges.rawValue
     var tags: [String] = []
+    // Der Inverse wird auf DocumentCategory.templates deklariert.
     var categoryRef: DocumentCategory?
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)

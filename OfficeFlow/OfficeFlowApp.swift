@@ -10,10 +10,13 @@ import SwiftData
 
 @main
 struct OfficeFlowApp: App {
-    // Prüfmodus: Der App-Start zeigt ausschließlich den Testbildschirm und
-    // verzichtet komplett auf den Aufbau der Datenbank, um zu prüfen, ob das
-    // Programm überhaupt auf dem Gerät läuft.
-    private static let diagnosticBuild = true
+    // Der Prüfmodus (reiner Testbildschirm) ist nach erfolgreicher Diagnose
+    // wieder deaktiviert – die App startet jetzt normal.
+    private static let diagnosticBuild = false
+
+    // Einmal-Marker für die reparierte Datenstruktur: setzt die Absturz-Zähler
+    // und Sicherheitsstufen zurück, damit die App nach der Reparatur normal startet.
+    private static let schemaFixKey = "officeflow.cloudKitSchemaFix"
 
     private static let crashMarkerKey = "officeflow.launchCrashed"
     private static let launchOKKey = "officeflow.didLaunchOK"
@@ -38,6 +41,18 @@ struct OfficeFlowApp: App {
         }
 
         let defaults = UserDefaults.standard
+
+        // Nach der Datenstruktur-Reparatur einmalig den Notbetrieb zurücksetzen,
+        // damit die App wieder mit der vollen Datenstruktur startet.
+        if !defaults.bool(forKey: Self.schemaFixKey) {
+            defaults.set(true, forKey: Self.schemaFixKey)
+            for key in [Self.crashMarkerKey, Self.crashStreakKey, Self.emergencyModeKey,
+                        Self.schemaVariantKey, Self.preferredVariantKey, Self.cloudKitDisabledKey,
+                        Self.lastStepKey, Self.crashStepKey] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+
         // Wenn der Marker vom letzten Start noch vorhanden ist, ist die App
         // beim letzten Öffnen abgestürzt – dann starten wir vorsichtig.
         let crashedLastLaunch = defaults.bool(forKey: Self.crashMarkerKey)
@@ -149,29 +164,40 @@ struct OfficeFlowApp: App {
                     let url = dir.appendingPathComponent("officeflow-v\(variant).store")
                     resolved = try? ModelContainer(
                         for: schema,
-                        configurations: [ModelConfiguration(schema: schema, url: url)]
+                        configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)]
                     )
                 }
             } else {
-                // Lokale Speicherung ohne Synchronisierung.
+                // Lokale Speicherung ohne Synchronisierung – bewusst ohne
+                // CloudKit-Anbindung, damit die Datenstruktur-Prüfung von
+                // iCloud den Start niemals blockieren kann.
                 resolved = try? ModelContainer(
                     for: schema,
-                    configurations: [ModelConfiguration(schema: schema)]
+                    configurations: [ModelConfiguration(schema: schema, cloudKitDatabase: .none)]
                 )
             }
+        }
+        if resolved == nil, variant == 0 {
+            // Sicherheitsnetz: Lässt sich die bestehende Datenbankdatei mit
+            // der neuen Struktur nicht öffnen, wird sie einmalig neu aufgebaut.
+            Self.removeDefaultStore()
+            resolved = try? ModelContainer(
+                for: schema,
+                configurations: [ModelConfiguration(schema: schema, cloudKitDatabase: .none)]
+            )
         }
         if resolved == nil {
             // In-Memory-Speicher: umgeht die Datenbankdatei vollständig,
             // damit die App auch bei einer beschädigten Datei startet.
             resolved = try? ModelContainer(
                 for: schema,
-                configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+                configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
             )
         }
         defaults.set(usedCloudKit, forKey: Self.usedCloudKitKey)
         container = resolved ?? (try! ModelContainer(
             for: Schema([OfficeDocument.self]),
-            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
         ))
         defaults.set("container", forKey: Self.lastStepKey)
     }

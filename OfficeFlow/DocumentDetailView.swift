@@ -87,7 +87,7 @@ struct DocumentDetailView: View {
             ShareSheet(items: [item.url])
         }
         .fullScreenCover(isPresented: $showingViewer) {
-            AttachmentViewerView(attachments: document.attachments, startIndex: viewerIndex)
+            AttachmentViewerView(attachments: document.attachmentList, startIndex: viewerIndex)
         }
         .onChange(of: photoSelection) { items in
             guard !items.isEmpty else { return }
@@ -325,8 +325,8 @@ struct DocumentDetailView: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
-                if !document.attachments.isEmpty {
-                    Text("\(document.attachments.count)")
+                if !document.attachmentList.isEmpty {
+                    Text("\(document.attachmentList.count)")
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -348,7 +348,7 @@ struct DocumentDetailView: View {
                 }
             }
 
-            if document.attachments.isEmpty {
+            if document.attachmentList.isEmpty {
                 VStack(spacing: 10) {
                     Button {
                         showingScanner = true
@@ -385,7 +385,7 @@ struct DocumentDetailView: View {
                                     GridItem(.flexible(), spacing: 10),
                                     GridItem(.flexible(), spacing: 10)],
                           spacing: 10) {
-                    ForEach(Array(document.attachments.enumerated()), id: \.element.persistentModelID) { index, attachment in
+                    ForEach(Array(document.attachmentList.enumerated()), id: \.element.persistentModelID) { index, attachment in
                         attachmentThumbnail(attachment, index: index)
                     }
                 }
