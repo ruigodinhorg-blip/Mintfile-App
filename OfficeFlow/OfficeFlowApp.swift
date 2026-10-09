@@ -17,6 +17,8 @@ struct OfficeFlowApp: App {
     private static let crashStreakKey = "officeflow.crashStreak"
     private static let lastStepKey = "officeflow.launchStep"
     private static let crashStepKey = "officeflow.crashStep"
+    private static let emergencyModeKey = "officeflow.emergencyMode"
+    private static let inMemoryModeKey = "officeflow.inMemoryMode"
 
     let container: ModelContainer
 
@@ -37,23 +39,27 @@ struct OfficeFlowApp: App {
         defaults.set(true, forKey: Self.crashMarkerKey)
         defaults.set("start", forKey: Self.lastStepKey)
 
-        // Zähler aufeinanderfolgender Absturz-Starts. Zwei Abstürze hintereinander
-        // bedeuten in der Regel: Der Start mit aktiver iCloud-Synchronisierung
-        // ist das Problem – dann bleibt der Sync dauerhaft aus.
+        // Zähler aufeinanderfolgender Absturz-Starts. Er steuert die Eskalation:
+        // 0–1  normaler Start (zunächst ohne iCloud-Sync)
+        // 2–3  Start mit reinem In-Memory-Speicher (Datenbankdatei wird umgangen)
+        // ab 4 Notmodus: minimale Datenstruktur + Not-Bildschirm mit Diagnose
         let crashStreak = crashedLastLaunch
             ? defaults.integer(forKey: Self.crashStreakKey) + 1
             : 0
         defaults.set(crashStreak, forKey: Self.crashStreakKey)
 
+        let useInMemory = crashStreak >= 2
+        let emergencyMode = crashStreak >= 4
+        defaults.set(useInMemory && !emergencyMode, forKey: Self.inMemoryModeKey)
+        defaults.set(emergencyMode, forKey: Self.emergencyModeKey)
+
         if crashStreak >= 2, defaults.bool(forKey: Self.usedCloudKitKey) {
             defaults.set(true, forKey: Self.cloudKitDisabledKey)
         }
 
-        // Letzte Schutzstufe: Nach vier Abstürzen hintereinander ist sehr
-        // wahrscheinlich die lokale Datenbank beschädigt oder nicht mehr
-        // migrierbar. Dann wird sie zurückgesetzt, damit die App garantiert
-        // wieder startet.
-        if crashStreak >= 4 {
+        if emergencyMode {
+            // Datenbankdatei zurücksetzen, damit der nächste normale Start
+            // wieder eine frische, intakte Datenbank aufbauen kann.
             Self.removeDefaultStore()
         }
 
@@ -65,6 +71,7 @@ struct OfficeFlowApp: App {
             && defaults.bool(forKey: Self.launchOKKey)
             && FileManager.default.ubiquityIdentityToken != nil
 
+        defaults.set("schema", forKey: Self.lastStepKey)
         let schema = Schema([
             OfficeDocument.self,
             DocumentAttachment.self,
@@ -84,7 +91,7 @@ struct OfficeFlowApp: App {
             )
             usedCloudKit = (resolved != nil)
         }
-        if resolved == nil {
+        if resolved == nil, !useInMemory {
             // Lokale Speicherung ohne Synchronisierung.
             resolved = try? ModelContainer(
                 for: schema,
@@ -92,7 +99,8 @@ struct OfficeFlowApp: App {
             )
         }
         if resolved == nil {
-            // Letzter Fallback: reiner In-Memory-Speicher, damit die App immer startet.
+            // In-Memory-Speicher: umgeht die Datenbankdatei vollständig,
+            // damit die App auch bei einer beschädigten Datei startet.
             resolved = try? ModelContainer(
                 for: schema,
                 configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
@@ -114,6 +122,19 @@ struct OfficeFlowApp: App {
         defaults.set("container", forKey: Self.lastStepKey)
     }
 
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if UserDefaults.standard.bool(forKey: Self.emergencyModeKey) {
+                    EmergencyView()
+                } else {
+                    ContentView()
+                }
+            }
+            .modelContainer(container)
+        }
+    }
+
     /// Löscht die Standard-SwiftData-Datenbank (inkl. WAL/SHM und
     /// CloudKit-Zusatzdateien), um eine nicht mehr öffnenbare Datenbank
     /// zurückzusetzen.
@@ -126,12 +147,5 @@ struct OfficeFlowApp: App {
             let url = URL(fileURLWithPath: storeURL.path + suffix)
             try? FileManager.default.removeItem(at: url)
         }
-    }
-
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-        }
-        .modelContainer(container)
     }
 }

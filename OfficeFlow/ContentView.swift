@@ -265,6 +265,7 @@ struct ContentView: View {
     private func stepText(_ step: String) -> String {
         switch step {
         case "start": "gleich beim App-Start"
+        case "schema": "beim Aufbau der Datenstruktur"
         case "container": "beim Laden der Datenbank"
         case "ui": "im Startbildschirm"
         case "stable": "erst kurz nach dem Öffnen"
@@ -582,4 +583,90 @@ struct ContentView: View {
 #Preview {
     ContentView()
         .modelContainer(for: OfficeDocument.self, inMemory: true)
+}
+
+
+
+// MARK: - Notmodus
+
+/// Not-Bildschirm, der nur erscheint, wenn die App mehrmals hintereinander
+/// beim Start abgestürzt ist. Er zeigt die Diagnose an und ermöglicht einen
+/// kontrollierten Neustart-Versuch.
+struct EmergencyView: View {
+    @State private var lastStep: String = UserDefaults.standard.string(forKey: "officeflow.crashStep") ?? "start"
+    @State private var resetDone = false
+
+    private var stepText: String {
+        switch lastStep {
+        case "start": "gleich beim App-Start"
+        case "schema": "beim Aufbau der Datenstruktur"
+        case "container": "beim Laden der Datenbank"
+        case "ui": "im Startbildschirm"
+        case "stable": "erst kurz nach dem Öffnen"
+        default: "an unbekannter Stelle"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+
+            Image(systemName: "lifepreserver")
+                .font(.system(size: 52, weight: .light))
+                .foregroundStyle(.orange)
+
+            Text("Notmodus")
+                .font(.title.weight(.bold))
+
+            Text("Mintfile konnte mehrmals hintereinander nicht starten. Damit du die App wenigstens öffnen kannst, läuft sie gerade ohne deine gespeicherten Daten.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Diagnose", systemImage: "stethoscope")
+                    .font(.subheadline.weight(.semibold))
+                Text("Der letzte Start endete \(stepText).")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color.orange.opacity(0.12))
+            )
+            .padding(.horizontal, 24)
+
+            if resetDone {
+                Text("Zurückgesetzt. Bitte schließe die App jetzt vollständig und öffne sie erneut.")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.green)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+            } else {
+                Button {
+                    let d = UserDefaults.standard
+                    d.set(0, forKey: "officeflow.crashStreak")
+                    d.set(false, forKey: "officeflow.launchCrashed")
+                    d.set(true, forKey: "officeflow.cloudKitDisabled")
+                    d.set("start", forKey: "officeflow.launchStep")
+                    resetDone = true
+                } label: {
+                    Label("Erneut versuchen", systemImage: "arrow.counterclockwise")
+                        .font(.headline)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+            }
+
+            Spacer()
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemGroupedBackground))
+    }
 }
