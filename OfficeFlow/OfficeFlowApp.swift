@@ -15,6 +15,8 @@ struct OfficeFlowApp: App {
     private static let usedCloudKitKey = "officeflow.usedCloudKit"
     private static let cloudKitDisabledKey = "officeflow.cloudKitDisabled"
     private static let crashStreakKey = "officeflow.crashStreak"
+    private static let lastStepKey = "officeflow.launchStep"
+    private static let crashStepKey = "officeflow.crashStep"
 
     let container: ModelContainer
 
@@ -23,8 +25,17 @@ struct OfficeFlowApp: App {
         // Wenn der Marker vom letzten Start noch vorhanden ist, ist die App
         // beim letzten Öffnen abgestürzt – dann starten wir vorsichtig.
         let crashedLastLaunch = defaults.bool(forKey: Self.crashMarkerKey)
+
+        // Merken, an welcher Stelle der letzte Start endete. Die App zeigt
+        // diesen Schritt beim nächsten Start als Diagnose-Hinweis an, damit
+        // die Absturzstelle eingegrenzt werden kann.
+        if crashedLastLaunch {
+            let previous = defaults.string(forKey: Self.lastStepKey) ?? "start"
+            defaults.set(previous, forKey: Self.crashStepKey)
+        }
         // Marker für diesen Start setzen; wird nach erfolgreichem Öffnen entfernt.
         defaults.set(true, forKey: Self.crashMarkerKey)
+        defaults.set("start", forKey: Self.lastStepKey)
 
         // Zähler aufeinanderfolgender Absturz-Starts. Zwei Abstürze hintereinander
         // bedeuten in der Regel: Der Start mit aktiver iCloud-Synchronisierung
@@ -100,6 +111,7 @@ struct OfficeFlowApp: App {
             for: Schema([OfficeDocument.self]),
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
         ))
+        defaults.set("container", forKey: Self.lastStepKey)
     }
 
     /// Löscht die Standard-SwiftData-Datenbank (inkl. WAL/SHM und

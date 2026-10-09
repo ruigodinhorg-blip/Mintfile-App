@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var isSelectionMode = false
     @State private var selectedDocIDs = Set<PersistentIdentifier>()
     @State private var shareItem: ShareItem?
+    @State private var crashStep: String?
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -52,6 +53,9 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 12) {
+                    if let crashStep {
+                        crashBanner(crashStep)
+                    }
                     summaryCard
                     if !dueDocuments.isEmpty {
                         dueSection
@@ -159,7 +163,13 @@ struct ContentView: View {
             .sheet(item: $shareItem) { item in
                 ShareSheet(items: [item.url])
             }
-            .onAppear(perform: seedIfNeeded)
+            .onAppear {
+                seedIfNeeded()
+                UserDefaults.standard.set("ui", forKey: "officeflow.launchStep")
+                if UserDefaults.standard.bool(forKey: "officeflow.launchCrashed") {
+                    crashStep = UserDefaults.standard.string(forKey: "officeflow.crashStep")
+                }
+            }
             .onChange(of: scenePhase) { _, phase in
                 // App wurde erfolgreich geöffnet: Erfolg bestätigen, damit ab
                 // dem nächsten Start wieder die volle Funktion läuft.
@@ -173,6 +183,7 @@ struct ContentView: View {
                         guard !Task.isCancelled else { return }
                         UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
                         UserDefaults.standard.set(0, forKey: "officeflow.crashStreak")
+                        UserDefaults.standard.set("stable", forKey: "officeflow.launchStep")
                     }
                 }
                 if phase == .background {
@@ -247,6 +258,42 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(.bar)
+    }
+
+    // MARK: - Start-Diagnose
+
+    private func stepText(_ step: String) -> String {
+        switch step {
+        case "start": "gleich beim App-Start"
+        case "container": "beim Laden der Datenbank"
+        case "ui": "im Startbildschirm"
+        case "stable": "erst kurz nach dem Öffnen"
+        default: "an unbekannter Stelle"
+        }
+    }
+
+    private func crashBanner(_ step: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "stethoscope")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.orange)
+            Text("Diagnose: Der letzte Start endete \(stepText(step)).")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+            Spacer()
+            Button {
+                crashStep = nil
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color.orange.opacity(0.12))
+        )
     }
 
     // MARK: - Summary
