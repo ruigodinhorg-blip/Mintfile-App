@@ -155,13 +155,21 @@ struct ContentView: View {
             }
             .onAppear(perform: seedIfNeeded)
             .onChange(of: scenePhase) { _, phase in
-                // App wurde erfolgreich geöffnet: Absturz-Marker entfernen,
-                // damit der nächste Start wieder mit vollem Funktionsumfang läuft.
+                // App wurde erfolgreich geöffnet: Erfolg bestätigen, damit ab
+                // dem nächsten Start wieder die volle Funktion läuft.
                 if phase == .active {
-                    UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
-                    // Erfolglicher Start bestätigt: ab dem nächsten Start darf
-                    // die iCloud-Synchronisierung aktiv sein.
                     UserDefaults.standard.set(true, forKey: "officeflow.didLaunchOK")
+                    // Der Absturz-Marker wird erst entfernt, wenn die App einige
+                    // Sekunden stabil lief – so erkennt der nächste Start auch
+                    // späte Abstürze (z. B. beim Aufbau der iCloud-Synchronisierung).
+                    Task {
+                        try? await Task.sleep(nanoseconds: 8_000_000_000)
+                        guard !Task.isCancelled else { return }
+                        UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
+                    }
+                }
+                if phase == .background {
+                    UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
                 }
             }
             .task {
