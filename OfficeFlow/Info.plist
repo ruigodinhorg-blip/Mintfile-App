@@ -18,6 +18,8 @@
 	<string>1</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mintfile nutzt die Kamera, um Dokumente zu scannen und als Anhang zu speichern.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Mintfile liest Empfänger aus deinen iCloud-Kontakten, um sie als Adressen für Briefe zu übernehmen.</string>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>1</integer>

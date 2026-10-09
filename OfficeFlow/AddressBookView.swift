@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import Contacts
 
 // MARK: - Adressbuch
 
@@ -16,6 +17,7 @@ struct AddressBookView: View {
     @State private var searchText = ""
     @State private var showingNewContact = false
     @State private var editingContact: LetterContact?
+    @State private var showingICloudImport = false
 
     private var filteredContacts: [LetterContact] {
         guard !searchText.isEmpty else { return contacts }
@@ -48,7 +50,18 @@ struct AddressBookView: View {
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    showingICloudImport = true
+                } label: {
+                    Image(systemName: "person.crop.rectangle.stack")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Color.accentColor.opacity(0.14)))
+                }
+                .accessibilityLabel("Kontakte aus iCloud importieren")
+
                 Button {
                     showingNewContact = true
                 } label: {
@@ -79,6 +92,9 @@ struct AddressBookView: View {
         }
         .sheet(item: $editingContact) { contact in
             ContactFormView(contact: contact)
+        }
+        .sheet(isPresented: $showingICloudImport) {
+            ICloudImportView()
         }
     }
 
@@ -202,6 +218,13 @@ struct AddressBookView: View {
                     .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.borderedProminent)
+
+            Button {
+                showingICloudImport = true
+            } label: {
+                Label("Aus iCloud importieren", systemImage: "person.crop.rectangle.stack")
+                    .font(.subheadline.weight(.semibold))
+            }
         }
         .padding(.vertical, 48)
         .frame(maxWidth: .infinity)
@@ -367,5 +390,281 @@ struct ContactPickerView: View {
                 }
             }
         }
+    }
+}
+
+
+// MARK: - iCloud-Kontakte importieren
+
+/// Importiert Empfänger aus der mit iCloud synchronisierten Kontakte-App
+/// des Geräts. Angeboten werden Kontakte mit Postanschrift; Kontakte, die
+/// bereits im Adressbuch stehen (gleicher Name), werden übersprungen.
+struct ICloudImportView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \LetterContact.name, order: .forward)
+    private var existingContacts: [LetterContact]
+
+    private enum AccessState { case requesting, granted, denied }
+    @State private var accessState: AccessState = .requesting
+    @State private var systemContacts: [CNContact] = []
+    @State private var selected = Set<String>()
+    @State private var importedCount = 0
+    @State private var didFinish = false
+
+    private let store = CNContactStore()
+
+    // MARK: Helfer
+
+    private func normalizedName(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .localizedLowercase
+    }
+
+    private func displayName(_ contact: CNContact) -> String {
+        let formatted = CNContactFormatter.string(from: contact, style: .fullName)
+        if let formatted, !formatted.isEmpty { return formatted }
+        let organization = contact.organizationName
+        return organization.isEmpty ? "Unbenannter Kontakt" : organization
+    }
+
+    private func postalAddress(_ contact: CNContact) -> CNPostalAddress? {
+        contact.postalAddresses
+            .compactMap { $0.value as CNPostalAddress? }
+            .first { !$0.city.isEmpty || !$0.street.isEmpty }
+    }
+
+    private var existingNames: Set<String> {
+        Set(existingContacts.map { normalizedName($0.name) })
+    }
+
+    /// Nur Kontakte anbieten, die es noch nicht im Adressbuch gibt.
+    private var importable: [CNContact] {
+        systemContacts.filter { !existingNames.contains(normalizedName(displayName($0))) }
+    }
+
+    // MARK: Laden
+
+    private func loadContacts() {
+        let keys: [CNKeyDescriptor] = [
+            CNContactNamePrefixKey, CNContactGivenNameKey, CNContactMiddleNameKey,
+            CNContactFamilyNameKey, CNContactOrganizationNameKey,
+            CNContactPostalAddressesKey
+        ]
+
+        switch CNContactStore.authorizationStatus(for: .contacts) {
+        case .authorized:
+            accessState = .granted
+            fetchContacts(keys)
+        case .notDetermined:
+            store.requestAccess(for: .contacts) { granted, _ in
+                DispatchQueue.main.async {
+                    if granted {
+                        accessState = .granted
+                        fetchContacts(keys)
+                    } else {
+                        accessState = .denied
+                    }
+                }
+            }
+        case .denied, .restricted:
+            accessState = .denied
+        @unknown default:
+            accessState = .denied
+        }
+    }
+
+    private func fetchContacts(_ keys: [CNKeyDescriptor]) {
+        let request = CNContactFetchRequest(keysToFetch: keys)
+        var found: [CNContact] = []
+        try? store.enumerateContacts(with: request) { contact, _ in
+            if postalAddress(contact) != nil {
+                found.append(contact)
+            }
+        }
+        found.sort { displayName($0).localizedCaseInsensitiveCompare(displayName($1)) == .orderedAscending }
+        systemContacts = found
+        selected = Set(importable.map(\.identifier))
+    }
+
+    // MARK: Import
+
+    private func importSelected() {
+        var count = 0
+        for contact in importable where selected.contains(contact.identifier) {
+            guard let address = postalAddress(contact) else { continue }
+            modelContext.insert(LetterContact(
+                name: displayName(contact),
+                street: address.street,
+                postalCode: address.postalCode,
+                city: address.city
+            ))
+            count += 1
+        }
+        try? modelContext.save()
+        importedCount = count
+        didFinish = count > 0
+    }
+
+    // MARK: Oberfläche
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if accessState == .requesting {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Kontakte werden gelesen …")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if accessState == .denied {
+                    deniedState
+                } else if systemContacts.isEmpty {
+                    emptyState
+                } else if didFinish {
+                    doneState
+                } else {
+                    selectionList
+                }
+            }
+            .navigationTitle("iCloud-Kontakte")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Importieren") { importSelected() }
+                        .disabled(selected.isEmpty)
+                        .font(.body.weight(.semibold))
+                }
+            }
+            .task { loadContacts() }
+        }
+    }
+
+    private var deniedState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "person.crop.circle.badge.exclamationmark")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text("Kein Zugriff auf Kontakte")
+                .font(.headline)
+            Text("Damit Empfänger aus deinen iCloud-Kontakten importiert werden können, erlaube den Zugriff in den iOS-Einstellungen.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Link("Einstellungen öffnen", destination: URL(string: UIApplication.openSettingsURLString)!)
+                .font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "person.crop.rectangle.stack")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text("Keine Kontakte mit Adresse")
+                .font(.headline)
+            Text("In deinen iCloud-Kontakten ist keine Postanschrift gespeichert. Empfänger lassen sich daher nicht importieren – leg sie stattdessen von Hand an.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var doneState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(Color.accentColor)
+            Text(importedCount == 1 ? "1 Kontakt importiert"
+                                    : "\(importedCount) Kontakte importiert")
+                .font(.headline)
+            Text("Die Empfänger stehen ab sofort im Adressbuch und beim Schreiben von Briefen bereit.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Fertig") { dismiss() }
+                .buttonStyle(.borderedProminent)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var selectionList: some View {
+        List {
+            Section {
+                ForEach(importable, id: \.identifier) { contact in
+                    let isSelected = selected.contains(contact.identifier)
+                    Button {
+                        if isSelected {
+                            selected.remove(contact.identifier)
+                        } else {
+                            selected.insert(contact.identifier)
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(initials(for: contact))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(Circle().fill(Color.accentColor))
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(displayName(contact))
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                if let address = postalAddress(contact) {
+                                    Text(addressLine(address))
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                            }
+
+                            Spacer()
+
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 22))
+                                .foregroundStyle(isSelected ? Color.accentColor : Color(.tertiaryLabel))
+                        }
+                    }
+                    .tint(.primary)
+                }
+            } header: {
+                Text("\(selected.count) von \(importable.count) ausgewählt")
+            } footer: {
+                let skipped = systemContacts.count - importable.count
+                if skipped > 0 {
+                    Text(skipped == 1 ? "1 Kontakt ist bereits im Adressbuch und wird übersprungen."
+                                      : "\(skipped) Kontakte sind bereits im Adressbuch und werden übersprungen.")
+                } else {
+                    Text("Kontakte mit Postanschrift aus deinen iCloud-Kontakten.")
+                }
+            }
+        }
+    }
+
+    private func initials(for contact: CNContact) -> String {
+        let first = contact.givenName.first
+        let last = contact.familyName.first
+        let result = String((first ?? contact.organizationName.first).map { String($0) ?? "" } ?? "")
+            + String((last ?? "").map { String($0) ?? "" } ?? "")
+        return result.isEmpty ? "?" : result.uppercased()
+    }
+
+    private func addressLine(_ address: CNPostalAddress) -> String {
+        var parts: [String] = []
+        if !address.street.isEmpty { parts.append(address.street) }
+        let place = [address.postalCode, address.city].filter { !$0.isEmpty }.joined(separator: " ")
+        if !place.isEmpty { parts.append(place) }
+        return parts.joined(separator: ", ")
     }
 }
