@@ -121,6 +121,7 @@ struct OfficeFlowApp: App {
                 DocumentAttachment.self,
                 DocumentCategory.self,
                 Letter.self,
+                LetterTemplate.self,
                 LetterContact.self,
                 DocumentTemplate.self
             ])

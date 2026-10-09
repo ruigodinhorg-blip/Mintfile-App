@@ -365,6 +365,47 @@ final class Letter {
 
 
 
+// MARK: - Briefvorlagen (wiederverwendbare Briefe)
+
+/// Eine wiederverwendbare Vorlage für wiederkehrende Briefe: Betreff,
+/// Brieftext-Grundgerüst und Porto-Vorauswahl. Der Empfänger bleibt frei
+/// und wird erst im Brief-Editor gewählt.
+@Model
+final class LetterTemplate {
+    var name: String = ""
+    var subject: String = ""
+    var templateBody: String = ""
+    var postageFormat: String?
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
+    var updatedAt: Date = Date(timeIntervalSince1970: 0)
+
+    var postage: PostageFormat? {
+        get { postageFormat.flatMap(PostageFormat.init(rawValue:)) }
+        set { postageFormat = newValue?.rawValue }
+    }
+
+    /// Erste Textzeile als Vorschau für die Liste.
+    var preview: String {
+        templateBody
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .first.map(String.init) ?? ""
+    }
+
+    init(name: String = "",
+         subject: String = "",
+         templateBody: String = "",
+         postageFormat: String? = nil,
+         createdAt: Date = Date(),
+         updatedAt: Date = Date()) {
+        self.name = name
+        self.subject = subject
+        self.templateBody = templateBody
+        self.postageFormat = postageFormat
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
 // MARK: - Adressbuch
 
 /// Ein gespeicherter Empfänger für Briefe.

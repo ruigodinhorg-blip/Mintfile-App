@@ -52,6 +52,12 @@ struct LettersView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 NavigationLink {
+                    LetterTemplatesView()
+                } label: {
+                    Label("Briefvorlagen", systemImage: "square.on.square")
+                }
+
+                NavigationLink {
                     AddressBookView()
                 } label: {
                     Label("Adressbuch", systemImage: "person.crop.circle")
@@ -167,6 +173,10 @@ struct LetterEditorView: View {
     @State private var postage: PostageFormat?
     @State private var shareItem: ShareItem?
     @State private var showingContactPicker = false
+    @State private var showingTemplatePicker = false
+
+    @Query(sort: \LetterTemplate.updatedAt, order: .reverse)
+    private var templates: [LetterTemplate]
 
     private var isReady: Bool {
         !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -191,10 +201,34 @@ struct LetterEditorView: View {
                     TextField("Name\nStraße Hausnummer\nPLZ Ort", text: $recipientAddress, axis: .vertical)
                         .lineLimit(1 ... 6)
                 }
-                Section("Brief") {
+                Section {
+                    Button {
+                        showingTemplatePicker = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "square.on.square")
+                                .foregroundStyle(Color.accentColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Aus Briefvorlage einfügen")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                Text(templates.isEmpty
+                                     ? "Vorlagen im Briefvorlagen-Bereich anlegen"
+                                     : "\(templates.count) Vorlagen verfügbar")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                    }
+
                     TextField("Betreff", text: $subject)
                     TextField("Dein Brieftext …", text: $bodyText, axis: .vertical)
                         .lineLimit(8 ... 16)
+                } header: {
+                    Text("Brief")
+                } footer: {
+                    Text("Eine Vorlage füllt Betreff, Brieftext und Porto vor – der Empfänger bleibt frei.")
                 }
                 Section {
                     Picker("Porto aufdrucken", selection: $postage) {
@@ -270,11 +304,27 @@ struct LetterEditorView: View {
                     recipientAddress = contact.letterAddress
                 }
             }
+            .sheet(isPresented: $showingTemplatePicker) {
+                TemplatePickerSheet(
+                    onPick: { applyTemplate($0) },
+                    onCancel: { showingTemplatePicker = false }
+                )
+                .presentationDetents([.medium, .large])
+            }
             .onAppear(perform: load)
         }
     }
 
     // MARK: - Logik
+
+    /// Übernimmt Betreff, Brieftext und Porto-Vorauswahl aus der gewählten
+    /// Vorlage. Der Empfänger bleibt frei und wird separat gewählt.
+    private func applyTemplate(_ template: LetterTemplate) {
+        subject = template.subject
+        bodyText = template.templateBody
+        postage = template.postage
+        showingTemplatePicker = false
+    }
 
     private func load() {
         guard let letter else { return }
@@ -333,5 +383,77 @@ struct LetterEditorView: View {
         }
         try? modelContext.save()
         dismiss()
+    }
+}
+
+
+// MARK: - Vorlagen-Auswahl im Brief-Editor
+
+/// Sheet zur Auswahl einer Briefvorlage im Brief-Editor. Tippen auf eine
+/// Vorlage füllt Betreff, Brieftext und Porto vor; der Empfänger bleibt frei.
+struct TemplatePickerSheet: View {
+    @Query(sort: \LetterTemplate.updatedAt, order: .reverse)
+    private var templates: [LetterTemplate]
+
+    var onPick: (LetterTemplate) -> Void
+    var onCancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if templates.isEmpty {
+                    ContentUnavailableView(
+                        "Noch keine Briefvorlagen",
+                        systemImage: "envelope",
+                        description: Text("Lege im Briefvorlagen-Bereich eine Vorlage mit Betreff, Brieftext und Porto an.")
+                    )
+                } else {
+                    List {
+                        ForEach(templates) { template in
+                            Button {
+                                onPick(template)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "envelope.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 34, height: 34)
+                                        .background(Circle().fill(Color.accentColor))
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(template.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text(template.preview.isEmpty ? template.subject : template.preview)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+
+                                    Spacer(minLength: 8)
+
+                                    if let postage = template.postage {
+                                        Text(postage.rawValue)
+                                            .font(.caption2.weight(.semibold))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 3)
+                                            .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Vorlage wählen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen", action: onCancel)
+                }
+            }
+        }
     }
 }
