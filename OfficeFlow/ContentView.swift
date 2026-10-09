@@ -116,16 +116,20 @@ struct ContentView: View {
                         Label("Auswertung", systemImage: "chart.bar.fill")
                     }
 
-                    NavigationLink {
-                        LettersView()
-                    } label: {
-                        Label("Briefe", systemImage: "envelope.fill")
+                    if UserDefaults.standard.integer(forKey: "officeflow.schemaVariant") < 2 {
+                        NavigationLink {
+                            LettersView()
+                        } label: {
+                            Label("Briefe", systemImage: "envelope.fill")
+                        }
                     }
 
-                    NavigationLink {
-                        TemplatesView()
-                    } label: {
-                        Label("Vorlagen", systemImage: "square.stack.3d.up.fill")
+                    if UserDefaults.standard.integer(forKey: "officeflow.schemaVariant") < 1 {
+                        NavigationLink {
+                            TemplatesView()
+                        } label: {
+                            Label("Vorlagen", systemImage: "square.stack.3d.up.fill")
+                        }
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -184,6 +188,12 @@ struct ContentView: View {
                         UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
                         UserDefaults.standard.set(0, forKey: "officeflow.crashStreak")
                         UserDefaults.standard.set("stable", forKey: "officeflow.launchStep")
+                        // Die aktuelle Sicherheitsstufe hat sich bewährt und
+                        // bleibt bis zur endgültigen Reparatur aktiv.
+                        UserDefaults.standard.set(
+                            UserDefaults.standard.integer(forKey: "officeflow.schemaVariant"),
+                            forKey: "officeflow.preferredVariant"
+                        )
                     }
                 }
                 if phase == .background {
@@ -274,14 +284,22 @@ struct ContentView: View {
     }
 
     private func crashBanner(_ step: String) -> some View {
-        HStack(spacing: 10) {
+        let variant = UserDefaults.standard.integer(forKey: "officeflow.schemaVariant")
+        return HStack(spacing: 10) {
             Image(systemName: "stethoscope")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.orange)
-            Text("Diagnose: Der letzte Start endete \(stepText(step)).")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Diagnose: Der letzte Start endete \(stepText(step)).")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                if variant >= 1, variant < 3 {
+                    Text("Notbetrieb: Die Datenbank wird neu aufgebaut, gespeicherte Dokumente werden gerade nicht angezeigt.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Spacer()
             Button {
                 crashStep = nil
@@ -594,6 +612,7 @@ struct ContentView: View {
 /// kontrollierten Neustart-Versuch.
 struct EmergencyView: View {
     @State private var lastStep: String = UserDefaults.standard.string(forKey: "officeflow.crashStep") ?? "start"
+    @State private var variant: Int = UserDefaults.standard.integer(forKey: "officeflow.schemaVariant")
     @State private var resetDone = false
 
     private var stepText: String {
@@ -604,6 +623,14 @@ struct EmergencyView: View {
         case "ui": "im Startbildschirm"
         case "stable": "erst kurz nach dem Öffnen"
         default: "an unbekannter Stelle"
+        }
+    }
+
+    private var variantText: String {
+        switch variant {
+        case 1: "Datenstruktur ohne Vorlagen-Modul"
+        case 2: "Datenstruktur ohne Vorlagen- und Briefe-Modul"
+        default: "minimale Datenstruktur"
         }
     }
 
@@ -628,6 +655,9 @@ struct EmergencyView: View {
                 Label("Diagnose", systemImage: "stethoscope")
                     .font(.subheadline.weight(.semibold))
                 Text("Der letzte Start endete \(stepText).")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text("Aktive Sicherheitsstufe: \(variantText).")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

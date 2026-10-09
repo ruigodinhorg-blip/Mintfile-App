@@ -18,7 +18,8 @@ struct OfficeFlowApp: App {
     private static let lastStepKey = "officeflow.launchStep"
     private static let crashStepKey = "officeflow.crashStep"
     private static let emergencyModeKey = "officeflow.emergencyMode"
-    private static let inMemoryModeKey = "officeflow.inMemoryMode"
+    private static let schemaVariantKey = "officeflow.schemaVariant"
+    private static let preferredVariantKey = "officeflow.preferredVariant"
 
     let container: ModelContainer
 
@@ -39,25 +40,36 @@ struct OfficeFlowApp: App {
         defaults.set(true, forKey: Self.crashMarkerKey)
         defaults.set("start", forKey: Self.lastStepKey)
 
-        // Zähler aufeinanderfolgender Absturz-Starts. Er steuert die Eskalation:
-        // 0–1  normaler Start (zunächst ohne iCloud-Sync)
-        // 2–3  Start mit reinem In-Memory-Speicher (Datenbankdatei wird umgangen)
-        // ab 4 Notmodus: minimale Datenstruktur + Not-Bildschirm mit Diagnose
+        // Zähler aufeinanderfolgender Absturz-Starts. Er steuert die Eskalation
+        // der Datenstruktur, bis die App wieder startet:
+        // 0–1  komplett · 2–3 ohne Vorlagen · 4–5 ohne Vorlagen und Briefe
+        // ab 6 minimal (Notmodus mit Diagnose-Bildschirm)
         let crashStreak = crashedLastLaunch
             ? defaults.integer(forKey: Self.crashStreakKey) + 1
             : 0
         defaults.set(crashStreak, forKey: Self.crashStreakKey)
 
-        let useInMemory = crashStreak >= 2
-        let emergencyMode = crashStreak >= 4
-        defaults.set(useInMemory && !emergencyMode, forKey: Self.inMemoryModeKey)
+        var variant: Int
+        if crashStreak >= 6 {
+            variant = 3
+        } else if crashStreak >= 4 {
+            variant = 2
+        } else if crashStreak >= 2 {
+            variant = 1
+        } else {
+            variant = 0
+        }
+        // Eine Variante, die zuletzt stabil lief, wird beibehalten.
+        variant = max(variant, defaults.integer(forKey: Self.preferredVariantKey))
+        let emergencyMode = variant >= 3
+        defaults.set(variant, forKey: Self.schemaVariantKey)
         defaults.set(emergencyMode, forKey: Self.emergencyModeKey)
 
         if crashStreak >= 2, defaults.bool(forKey: Self.usedCloudKitKey) {
             defaults.set(true, forKey: Self.cloudKitDisabledKey)
         }
 
-        if emergencyMode {
+        if variant >= 3 {
             // Datenbankdatei zurücksetzen, damit der nächste normale Start
             // wieder eine frische, intakte Datenbank aufbauen kann.
             Self.removeDefaultStore()
@@ -66,20 +78,42 @@ struct OfficeFlowApp: App {
         // Synchronisierung erst einschalten, wenn die App auf diesem Gerät
         // bereits mindestens einmal erfolgreich gelaufen ist – und niemals
         // direkt nach einem Absturz (Safe-Mode-Start ohne Sync).
-        let syncEnabled = !defaults.bool(forKey: Self.cloudKitDisabledKey)
+        let syncEnabled = variant == 0
+            && !defaults.bool(forKey: Self.cloudKitDisabledKey)
             && !crashedLastLaunch
             && defaults.bool(forKey: Self.launchOKKey)
             && FileManager.default.ubiquityIdentityToken != nil
 
         defaults.set("schema", forKey: Self.lastStepKey)
-        let schema = Schema([
-            OfficeDocument.self,
-            DocumentAttachment.self,
-            DocumentCategory.self,
-            Letter.self,
-            LetterContact.self,
-            DocumentTemplate.self
-        ])
+        let schema: Schema
+        switch variant {
+        case 0:
+            schema = Schema([
+                OfficeDocument.self,
+                DocumentAttachment.self,
+                DocumentCategory.self,
+                Letter.self,
+                LetterContact.self,
+                DocumentTemplate.self
+            ])
+        case 1:
+            schema = Schema([
+                OfficeDocument.self,
+                DocumentAttachment.self,
+                DocumentCategory.self,
+                Letter.self,
+                LetterContact.self
+            ])
+        case 2:
+            schema = Schema([
+                OfficeDocument.self,
+                DocumentAttachment.self,
+                DocumentCategory.self,
+                LetterContact.self
+            ])
+        default:
+            schema = Schema([OfficeDocument.self])
+        }
 
         var resolved: ModelContainer?
         var usedCloudKit = false
@@ -91,12 +125,27 @@ struct OfficeFlowApp: App {
             )
             usedCloudKit = (resolved != nil)
         }
-        if resolved == nil, !useInMemory {
-            // Lokale Speicherung ohne Synchronisierung.
-            resolved = try? ModelContainer(
-                for: schema,
-                configurations: [ModelConfiguration(schema: schema)]
-            )
+        if resolved == nil, variant != 3 {
+            if variant >= 1 {
+                // Frische Datenbankdatei pro Sicherheitsstufe, damit die
+                // reduzierte Datenstruktur nicht mit dem bestehenden,
+                // vollständigen Speicher kollidiert. Die ursprüngliche Datei
+                // bleibt erhalten und kann später wiederhergestellt werden.
+                if let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    let url = dir.appendingPathComponent("officeflow-v\(variant).store")
+                    resolved = try? ModelContainer(
+                        for: schema,
+                        configurations: [ModelConfiguration(schema: schema, url: url)]
+                    )
+                }
+            } else {
+                // Lokale Speicherung ohne Synchronisierung.
+                resolved = try? ModelContainer(
+                    for: schema,
+                    configurations: [ModelConfiguration(schema: schema)]
+                )
+            }
         }
         if resolved == nil {
             // In-Memory-Speicher: umgeht die Datenbankdatei vollständig,
@@ -107,14 +156,6 @@ struct OfficeFlowApp: App {
             )
         }
         defaults.set(usedCloudKit, forKey: Self.usedCloudKitKey)
-        if resolved == nil {
-            // Sollte theoretisch nie eintreten: In-Memory-Container als
-            // letztes Auffangnetz, damit die App niemals am Start scheitert.
-            resolved = try? ModelContainer(
-                for: schema,
-                configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
-            )
-        }
         container = resolved ?? (try! ModelContainer(
             for: Schema([OfficeDocument.self]),
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]

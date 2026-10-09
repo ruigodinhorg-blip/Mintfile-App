@@ -223,8 +223,6 @@ final class DocumentCategory {
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     @Relationship(deleteRule: .nullify, inverse: \OfficeDocument.categoryRef)
     var documents: [OfficeDocument] = []
-    @Relationship(deleteRule: .nullify, inverse: \DocumentTemplate.categoryRef)
-    var templates: [DocumentTemplate] = []
 
     init(name: String, iconName: String, colorName: String, createdAt: Date = Date()) {
         self.name = name
