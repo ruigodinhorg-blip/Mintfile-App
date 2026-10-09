@@ -172,10 +172,12 @@ struct ContentView: View {
                         try? await Task.sleep(nanoseconds: 8_000_000_000)
                         guard !Task.isCancelled else { return }
                         UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
+                        UserDefaults.standard.set(0, forKey: "officeflow.crashStreak")
                     }
                 }
                 if phase == .background {
                     UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
+                    UserDefaults.standard.set(0, forKey: "officeflow.crashStreak")
                 }
             }
             .task {

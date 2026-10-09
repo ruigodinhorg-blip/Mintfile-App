@@ -14,6 +14,7 @@ struct OfficeFlowApp: App {
     private static let launchOKKey = "officeflow.didLaunchOK"
     private static let usedCloudKitKey = "officeflow.usedCloudKit"
     private static let cloudKitDisabledKey = "officeflow.cloudKitDisabled"
+    private static let crashStreakKey = "officeflow.crashStreak"
 
     let container: ModelContainer
 
@@ -25,15 +26,23 @@ struct OfficeFlowApp: App {
         // Marker für diesen Start setzen; wird nach erfolgreichem Öffnen entfernt.
         defaults.set(true, forKey: Self.crashMarkerKey)
 
-        // Saß der Absturz in einem Start mit aktiver iCloud-Synchronisierung,
-        // bleibt der Sync dauerhaft aus – die App öffnet dadurch immer.
-        if crashedLastLaunch, defaults.bool(forKey: Self.usedCloudKitKey) {
+        // Zähler aufeinanderfolgender Absturz-Starts. Zwei Abstürze hintereinander
+        // bedeuten in der Regel: Der Start mit aktiver iCloud-Synchronisierung
+        // ist das Problem – dann bleibt der Sync dauerhaft aus.
+        let crashStreak = crashedLastLaunch
+            ? defaults.integer(forKey: Self.crashStreakKey) + 1
+            : 0
+        defaults.set(crashStreak, forKey: Self.crashStreakKey)
+
+        if crashStreak >= 2, defaults.bool(forKey: Self.usedCloudKitKey) {
             defaults.set(true, forKey: Self.cloudKitDisabledKey)
         }
 
         // Synchronisierung erst einschalten, wenn die App auf diesem Gerät
-        // bereits mindestens einmal erfolgreich gelaufen ist.
+        // bereits mindestens einmal erfolgreich gelaufen ist – und niemals
+        // direkt nach einem Absturz (Safe-Mode-Start ohne Sync).
         let syncEnabled = !defaults.bool(forKey: Self.cloudKitDisabledKey)
+            && !crashedLastLaunch
             && defaults.bool(forKey: Self.launchOKKey)
             && FileManager.default.ubiquityIdentityToken != nil
 
