@@ -283,7 +283,12 @@ enum DocCategory: Hashable {
 
 // MARK: - Briefvorlage
 
-/// Portoformate der Deutschen Post (Stand 2025) für das Porto-Feld auf dem Brief.
+/// Portoformate der Deutschen Post nach der neuen Frankierungsnorm
+/// (Stand 2025) für das Porto-Feld auf dem Brief.
+///
+/// Neue Norm: Seit dem 1. Januar 2025 sind nur noch Briefmarken mit
+/// Wertangabe (aufgedrucktem Euro-Betrag) gültig – Marken mit der alten
+/// Code-Bezeichnung (z. B. „01") werden nicht mehr angenommen.
 enum PostageFormat: String, CaseIterable, Identifiable {
     case standard = "Standard"
     case kompakt = "Kompakt"
@@ -295,9 +300,9 @@ enum PostageFormat: String, CaseIterable, Identifiable {
     var price: String {
         switch self {
         case .standard: return "0,95 €"
-        case .kompakt: return "1,15 €"
-        case .gross: return "1,85 €"
-        case .maxi: return "2,25 €"
+        case .kompakt: return "1,25 €"
+        case .gross: return "2,20 €"
+        case .maxi: return "2,75 €"
         }
     }
 
@@ -309,6 +314,9 @@ enum PostageFormat: String, CaseIterable, Identifiable {
         case .maxi: return "bis 1.000 g · max. C4 (32,4 × 22,9 cm)"
         }
     }
+
+    /// Hinweis zur neuen Frankierungsnorm für den Brief-Editor.
+    static let normNote = "Neue Norm: Seit dem 1. Januar 2025 sind nur Briefmarken mit Wertangabe gültig. Auf dem Porto-Feld steht deshalb der Frankierwert in Euro."
 }
 
 @Model

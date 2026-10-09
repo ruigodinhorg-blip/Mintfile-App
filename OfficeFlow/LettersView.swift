@@ -205,14 +205,17 @@ struct LetterEditorView: View {
                         }
                     }
                     if let postage {
-                        Text("\(postage.info). Oben rechts auf der DIN-A4-Seite wird ein Porto-Feld gedruckt – die Briefmarke bzw. Internetmarke wird dort aufgeklebt.")
+                        Text("\(postage.info). Oben rechts auf der DIN-A4-Seite wird ein Porto-Feld gedruckt – die Briefmarke mit Wertangabe wird dort aufgeklebt.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text(PostageFormat.normNote)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("Porto")
                 } footer: {
-                    Text("Das Porto-Feld (40 × 30 mm) erscheint oben rechts auf dem Brief, wo es DIN 5008 vorsieht.")
+                    Text("Das Porto-Feld (40 × 30 mm) erscheint oben rechts auf dem Brief, wo es DIN 5008 vorsieht. Der aufgedruckte Betrag entspricht der neuen Frankierungsnorm der Deutschen Post.")
                 }
             }
             .navigationTitle(letter == nil ? "Neuer Brief" : "Brief bearbeiten")

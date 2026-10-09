@@ -90,28 +90,30 @@ enum LetterPDFComposer {
                     attributes: [.font: UIFont.boldSystemFont(ofSize: 9),
                                  .foregroundColor: UIColor.gray])
                 title.draw(at: CGPoint(x: boxRect.midX - title.size().width / 2,
-                                       y: boxRect.minY + 8))
+                                       y: boxRect.minY + 6))
 
                 let format = NSAttributedString(
                     string: postage.rawValue,
-                    attributes: [.font: UIFont.systemFont(ofSize: 10),
-                                 .foregroundColor: UIColor.black])
+                    attributes: [.font: UIFont.systemFont(ofSize: 9),
+                                 .foregroundColor: UIColor.gray])
                 format.draw(at: CGPoint(x: boxRect.midX - format.size().width / 2,
-                                        y: boxRect.minY + 26))
+                                        y: boxRect.minY + 20))
 
+                // Neue Norm: Nur Briefmarken mit Wertangabe sind gültig –
+                // daher steht der Frankierwert in Euro deutlich im Feld.
                 let price = NSAttributedString(
                     string: postage.price,
-                    attributes: [.font: UIFont.boldSystemFont(ofSize: 10),
+                    attributes: [.font: UIFont.boldSystemFont(ofSize: 15),
                                  .foregroundColor: UIColor.black])
                 price.draw(at: CGPoint(x: boxRect.midX - price.size().width / 2,
-                                       y: boxRect.minY + 42))
+                                       y: boxRect.minY + 38))
 
                 let hint = NSAttributedString(
-                    string: "Marke hier aufdrucken",
-                    attributes: [.font: UIFont.systemFont(ofSize: 7),
+                    string: "Marke mit Wertangabe aufdrucken",
+                    attributes: [.font: UIFont.systemFont(ofSize: 6.5),
                                  .foregroundColor: UIColor(white: 0.55, alpha: 1)])
                 hint.draw(at: CGPoint(x: boxRect.midX - hint.size().width / 2,
-                                      y: boxRect.minY + 63))
+                                      y: boxRect.minY + 66))
             }
 
             func drawWrapped(_ string: String,
