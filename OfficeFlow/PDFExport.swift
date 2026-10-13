@@ -212,6 +212,209 @@ enum DocumentPDFComposer {
     }
 }
 
+// MARK: - Auswertungsbericht
+
+enum StatisticsPDFComposer {
+
+    /// Erzeugt ein A4-PDF mit einer Zusammenfassung der Kennzahlen:
+    /// Gesamtanzahl, Dokumente pro Kategorie, Statusverteilung und
+    /// Dokumente pro Monat (letzte 6 Monate).
+    static func makeReportPDF(for documents: [OfficeDocument]) -> URL? {
+        guard !documents.isEmpty else { return nil }
+
+        let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // A4 (72 dpi)
+        let margin: CGFloat = 52
+        let contentWidth = pageRect.width - 2 * margin
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.dateFormat = "d. MMMM yyyy, HH:mm"
+        let exportedDate = formatter.string(from: Date())
+
+        let data = renderer.pdfData { context in
+            let cg = context.cgContext
+            context.beginPage()
+
+            func drawWrapped(_ string: String,
+                             font: UIFont,
+                             color: UIColor,
+                             y: CGFloat) -> CGFloat {
+                let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+                let attributed = NSAttributedString(string: string, attributes: attributes)
+                let bounds = attributed.boundingRect(
+                    with: CGSize(width: contentWidth, height: .greatestFiniteMagnitude),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    context: nil)
+                let height = ceil(bounds.height)
+                attributed.draw(
+                    with: CGRect(x: margin, y: y, width: contentWidth, height: height),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    context: nil)
+                return height
+            }
+
+            // Fußzeile
+            let footerFont = UIFont.systemFont(ofSize: 8)
+            NSAttributedString(string: "Mintfile · Auswertungsbericht, \(exportedDate)",
+                               attributes: [.font: footerFont, .foregroundColor: UIColor.gray])
+                .draw(at: CGPoint(x: margin, y: pageRect.height - margin + 18))
+
+            var y = margin
+
+            // Titel
+            y += drawWrapped("Auswertungsbericht",
+                             font: .boldSystemFont(ofSize: 22),
+                             color: .black,
+                             y: y)
+            y += drawWrapped("Deine Dokumente im Überblick · \(exportedDate)",
+                             font: .systemFont(ofSize: 10),
+                             color: .gray,
+                             y: y + 4)
+            y += 18
+
+            // Kennzahlen-Zeile
+            let inProgress = documents.filter { $0.status == .inBearbeitung }.count
+            let today = Calendar.current.startOfDay(for: Date())
+            let dueCount = documents.filter { doc in
+                guard let due = doc.dueDate else { return false }
+                return due >= today && doc.status != .archiviert && doc.status != .genehmigt
+            }.count
+            let keyFont = UIFont.boldSystemFont(ofSize: 12)
+            let keyText = NSAttributedString(
+                string: "Gesamtanzahl: \(documents.count)   ·   In Bearbeitung: \(inProgress)   ·   Fällig: \(dueCount)",
+                attributes: [.font: keyFont, .foregroundColor: UIColor.darkGray])
+            keyText.draw(at: CGPoint(x: margin, y: y))
+            y += 30
+
+            func sectionTitle(_ title: String) {
+                y += 14
+                y += drawWrapped(title,
+                                 font: .boldSystemFont(ofSize: 14),
+                                 color: .black,
+                                 y: y)
+                y += 12
+            }
+
+            func separator() {
+                cg.setStrokeColor(UIColor(white: 0.8, alpha: 1).cgColor)
+                cg.setLineWidth(0.8)
+                cg.move(to: CGPoint(x: margin, y: y))
+                cg.addLine(to: CGPoint(x: pageRect.width - margin, y: y))
+                cg.strokePath()
+                y += 10
+            }
+
+            // Dokumente pro Kategorie
+            var categoryGroups: [(name: String, color: UIColor, count: Int)] = []
+            for doc in documents {
+                if let index = categoryGroups.firstIndex(where: { $0.name == doc.category.name }) {
+                    categoryGroups[index].count += 1
+                } else {
+                    categoryGroups.append((doc.category.name, UIColor(doc.category.color), 1))
+                }
+            }
+            categoryGroups.sort { $0.count > $1.count }
+            let maxCategoryCount = max(categoryGroups.first?.count ?? 1, 1)
+
+            sectionTitle("Dokumente pro Kategorie")
+            let barHeight: CGFloat = 12
+            let rowGap: CGFloat = 10
+            for group in categoryGroups {
+                let labelFont = UIFont.systemFont(ofSize: 10)
+                let label = NSAttributedString(string: group.name,
+                                               attributes: [.font: labelFont, .foregroundColor: UIColor.darkGray])
+                label.draw(at: CGPoint(x: margin, y: y))
+                y += 14
+
+                let trackRect = CGRect(x: margin, y: y, width: contentWidth, height: barHeight)
+                cg.setFillColor(UIColor(white: 0.92, alpha: 1).cgColor)
+                cg.fill(trackRect)
+                let filled = max(6, trackRect.width * CGFloat(group.count) / CGFloat(maxCategoryCount))
+                cg.setFillColor(group.color.cgColor)
+                cg.fill(CGRect(x: margin, y: y, width: filled, height: barHeight))
+
+                let countText = NSAttributedString(
+                    string: " \(group.count)",
+                    attributes: [.font: UIFont.boldSystemFont(ofSize: 10), .foregroundColor: UIColor.darkGray])
+                countText.draw(at: CGPoint(x: trackRect.maxX + 4, y: y))
+                y += barHeight + rowGap
+            }
+
+            separator()
+
+            // Statusverteilung
+            sectionTitle("Statusverteilung")
+            let dotRadius: CGFloat = 4
+            for status in DocStatus.allCases {
+                let count = documents.filter { $0.status == status }.count
+                let dotCenter = CGPoint(x: margin + dotRadius, y: y + 7)
+                cg.setFillColor(UIColor(status.color).cgColor)
+                cg.fillEllipse(in: CGRect(x: dotCenter.x - dotRadius,
+                                          y: dotCenter.y - dotRadius,
+                                          width: dotRadius * 2,
+                                          height: dotRadius * 2))
+                let rowText = NSAttributedString(
+                    string: "  \(status.rawValue) – \(count) Dokumente",
+                    attributes: [.font: UIFont.systemFont(ofSize: 11), .foregroundColor: UIColor.darkGray])
+                rowText.draw(at: CGPoint(x: margin + dotRadius * 2 + 4, y: y))
+                y += 18
+            }
+
+            separator()
+
+            // Dokumente pro Monat (letzte 6 Monate)
+            sectionTitle("Dokumente pro Monat")
+            let cal = Calendar.current
+            let monthFormatter = DateFormatter()
+            monthFormatter.locale = Locale(identifier: "de_DE")
+            monthFormatter.dateFormat = "MMM"
+
+            let months: [(label: String, count: Int, date: Date)] = (0..<6).reversed().map { offset in
+                let date = cal.date(byAdding: .month, value: -offset, to: Date()) ?? Date()
+                let count = documents.filter { cal.isDate($0.createdAt, equalTo: date, toGranularity: .month) }.count
+                return (monthFormatter.string(from: date), count, date)
+            }
+            let maxMonthCount = max(months.map(\.count).max() ?? 1, 1)
+            let chartHeight: CGFloat = 110
+            let chartTop = y
+            let slotWidth = contentWidth / CGFloat(months.count)
+            let barWidth = slotWidth * 0.55
+
+            for (index, month) in months.enumerated() {
+                let barHeight = max(2, chartHeight * CGFloat(month.count) / CGFloat(maxMonthCount))
+                let barX = margin + slotWidth * CGFloat(index) + (slotWidth - barWidth) / 2
+                cg.setFillColor(UIColor(Color.accentColor).cgColor)
+                cg.fill(CGRect(x: barX, y: chartTop + chartHeight - barHeight, width: barWidth, height: barHeight))
+
+                let countText = NSAttributedString(
+                    string: "\(month.count)",
+                    attributes: [.font: UIFont.boldSystemFont(ofSize: 9), .foregroundColor: UIColor.darkGray])
+                let countSize = countText.size()
+                countText.draw(at: CGPoint(x: barX + (barWidth - countSize.width) / 2,
+                                           y: chartTop + chartHeight - barHeight - countSize.height - 2))
+
+                let labelText = NSAttributedString(
+                    string: month.label,
+                    attributes: [.font: UIFont.systemFont(ofSize: 9), .foregroundColor: UIColor.gray])
+                let labelSize = labelText.size()
+                labelText.draw(at: CGPoint(x: barX + (barWidth - labelSize.width) / 2,
+                                           y: chartTop + chartHeight + 4))
+            }
+            y = chartTop + chartHeight + 22
+        }
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Auswertungsbericht-\(Int(Date().timeIntervalSince1970)).pdf")
+        do {
+            try data.write(to: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
+}
+
 // MARK: - Anhänge als zusammengeführtes PDF
 
 extension DocumentPDFComposer {

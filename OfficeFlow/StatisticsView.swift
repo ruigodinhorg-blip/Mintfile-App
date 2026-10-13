@@ -22,6 +22,9 @@ struct StatisticsView: View {
             + customCategories.map { DocCategory.custom($0) }
     }
 
+    // Bericht exportieren: Das Teilen-Menü zeigt das erzeugte PDF.
+    @State private var shareItem: ShareItem?
+
     private var inProgressCount: Int {
         documents.filter { $0.status == .inBearbeitung }.count
     }
@@ -50,6 +53,27 @@ struct StatisticsView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    exportReport()
+                } label: {
+                    Label("Bericht exportieren", systemImage: "square.and.arrow.up")
+                }
+                .disabled(documents.isEmpty)
+            }
+        }
+        .sheet(item: $shareItem) { item in
+            ShareSheet(items: [item.url])
+        }
+    }
+
+    /// Erzeugt den PDF-Bericht (Kennzahlen pro Kategorie, Status und Monat)
+    /// und öffnet das Teilen-Menü zum Versenden oder Speichern.
+    private func exportReport() {
+        if let url = StatisticsPDFComposer.makeReportPDF(for: documents) {
+            shareItem = ShareItem(url: url)
+        }
     }
 
     // MARK: - Kopf
