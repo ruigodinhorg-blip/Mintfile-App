@@ -54,11 +54,18 @@ struct StatisticsView: View {
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     exportReport()
                 } label: {
                     Label("Bericht exportieren", systemImage: "square.and.arrow.up")
+                }
+                .disabled(documents.isEmpty)
+
+                Button {
+                    printReport()
+                } label: {
+                    Label("Bericht drucken", systemImage: "printer")
                 }
                 .disabled(documents.isEmpty)
             }
@@ -73,6 +80,14 @@ struct StatisticsView: View {
     private func exportReport() {
         if let url = StatisticsPDFComposer.makeReportPDF(for: documents) {
             shareItem = ShareItem(url: url)
+        }
+    }
+
+    /// Erzeugt denselben PDF-Bericht und legt ihn direkt in den
+    /// AirPrint-Druckdialog – ohne Umweg über das Teilen-Menü.
+    private func printReport() {
+        if let url = StatisticsPDFComposer.makeReportPDF(for: documents) {
+            DocumentPrinter.present(url: url, jobName: "Mintfile-Auswertungsbericht")
         }
     }
 
