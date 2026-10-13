@@ -103,6 +103,9 @@ final class OfficeDocument {
     var recurrenceRaw: String?
     var reminderEnabled: Bool = false
     var reminderID: String = UUID().uuidString
+    /// Favorit: wichtige Dokumente werden im Schnellzugriff auf dem
+    /// Startbildschirm gesammelt und sind mit einem Tipp wieder erreichbar.
+    var isFavorite: Bool = false
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
     // Für die iCloud-Synchronisierung muss jede Beziehung optional sein und

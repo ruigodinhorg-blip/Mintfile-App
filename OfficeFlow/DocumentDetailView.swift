@@ -57,6 +57,15 @@ struct DocumentDetailView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    withAnimation(.snappy) { document.isFavorite.toggle() }
+                    try? modelContext.save()
+                } label: {
+                    Label("Favorit", systemImage: document.isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(document.isFavorite ? Color.yellow : Color.secondary)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
                         showingEdit = true

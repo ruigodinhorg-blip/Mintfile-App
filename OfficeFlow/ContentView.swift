@@ -66,6 +66,9 @@ struct ContentView: View {
                         crashBanner(crashStep)
                     }
                     summaryCard
+                    if !favoriteDocuments.isEmpty {
+                        favoritesCard
+                    }
                     if DocumentScannerSheet.isSupported {
                         quickScanButton
                     }
@@ -96,6 +99,7 @@ struct ContentView: View {
                                         compactDocumentRow(doc)
                                     }
                                     .buttonStyle(.plain)
+                                    .contextMenu { favoriteContextMenuItem(doc) }
                                 }
                                 if doc != filteredDocuments.last {
                                     Divider().padding(.leading, 54)
@@ -410,6 +414,101 @@ struct ContentView: View {
                 .padding(.vertical, 8)
         }
         .buttonStyle(.borderedProminent)
+    }
+
+    // MARK: - Favoriten
+
+    private var favoriteDocuments: [OfficeDocument] {
+        documents.filter { $0.isFavorite }
+    }
+
+    /// Schnellzugriff-Karte unter der Übersicht: alle als Favorit
+    /// markierten Dokumente, antippbar zum Öffnen, Stern-Symbol zum
+    /// Wieder-Entfernen.
+    private var favoritesCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "star.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.yellow)
+                Text("Favoriten")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(favoriteDocuments.count)")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.yellow.opacity(0.16)))
+                    .foregroundStyle(.orange)
+            }
+            .padding(.bottom, 6)
+
+            ForEach(favoriteDocuments) { doc in
+                favoriteRow(doc)
+                if doc != favoriteDocuments.last {
+                    Divider()
+                }
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    private func favoriteRow(_ doc: OfficeDocument) -> some View {
+        NavigationLink(value: doc) {
+            HStack(spacing: 12) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.yellow)
+                    .frame(width: 26)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(doc.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(doc.category.name)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Button {
+                    removeFavorite(doc)
+                } label: {
+                    Image(systemName: "star.slash")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func removeFavorite(_ doc: OfficeDocument) {
+        withAnimation(.snappy) { doc.isFavorite = false }
+        try? modelContext.save()
+    }
+
+    /// Kontextmenü-Eintrag der Dokumentliste: Favorit setzen oder entfernen.
+    private func favoriteContextMenuItem(_ doc: OfficeDocument) -> some View {
+        Button {
+            withAnimation(.snappy) { doc.isFavorite.toggle() }
+            try? modelContext.save()
+        } label: {
+            Label(doc.isFavorite ? "Favorit entfernen" : "Als Favorit markieren",
+                  systemImage: doc.isFavorite ? "star.slash" : "star")
+        }
     }
 
     // MARK: - Fälligkeiten
