@@ -12,6 +12,8 @@ struct DocumentDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     let document: OfficeDocument
+    // Vorschläge für den Ablageort: bereits vergebene Orte im Datenbestand.
+    @Query private var allDocuments: [OfficeDocument]
 
     @State private var showingEdit = false
     @State private var showingDeleteConfirm = false
@@ -41,6 +43,8 @@ struct DocumentDetailView: View {
     @State private var showingEditComment = false
     @State private var editedCommentText = ""
     @State private var editingComment: DocumentComment?
+    // Physischer Ablageort: freier Text, beim Bestätigen gespeichert.
+    @State private var storageLocationText = ""
 
     var body: some View {
         ScrollView {
@@ -191,6 +195,7 @@ struct DocumentDetailView: View {
         .onAppear {
             reminderOn = document.reminderEnabled
             lastStatusRaw = document.statusRaw
+            storageLocationText = document.storageLocation
         }
         .onChange(of: document.dueDate) { _ in
             guard reminderOn else { return }
@@ -366,6 +371,10 @@ struct DocumentDetailView: View {
                         .font(.subheadline.weight(.medium).monospacedDigit())
                 }
             }
+
+            // Physischer Ablageort: kleines Feld mit freiem Text und
+            // Vorschlägen aus bereits vergebenen Ablageorten.
+            storageLocationRow
 
             metaRow(icon: "calendar.badge.plus", label: "Erstellt",
                     value: document.createdAt.formatted(date: .abbreviated, time: .shortened))
@@ -743,6 +752,75 @@ struct DocumentDetailView: View {
                 Label("Entfernen", systemImage: "trash")
             }
         }
+    }
+
+    // MARK: - Ablageort
+
+    /// Bereits vergebene Ablageorte im Datenbestand (ohne den des
+    /// aktuellen Dokuments) – als antippbare Vorschläge.
+    private var locationSuggestions: [String] {
+        let trimmed = document.storageLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+        let used = allDocuments
+            .map { $0.storageLocation.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != trimmed }
+        return Array(Set(used)).sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+
+    private var storageLocationRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "archivebox")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.tint)
+                    .frame(width: 22)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ablageort")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    TextField("z. B. Schrank B, Ordner 12", text: $storageLocationText)
+                        .font(.subheadline.weight(.medium))
+                        .onSubmit { saveStorageLocation() }
+                }
+            }
+
+            if !locationSuggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        Text("Vorschläge:")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        ForEach(locationSuggestions, id: \.self) { location in
+                            Button {
+                                storageLocationText = location
+                                saveStorageLocation()
+                            } label: {
+                                Label(location, systemImage: "archivebox")
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                                    .foregroundStyle(.tint)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    /// Speichert den eingegebenen Ablageort am Dokument (freier Text,
+    /// mit dem Dokument synchronisiert).
+    private func saveStorageLocation() {
+        let text = storageLocationText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text != document.storageLocation else { return }
+        withAnimation(.snappy) { document.storageLocation = text }
+        document.updatedAt = Date()
+        try? modelContext.save()
     }
 
     private func metaRow(icon: String, label: String, value: String) -> some View {

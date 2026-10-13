@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var selectedCategory: DocCategory?
     @State private var selectedStatus: DocStatus?
     @State private var selectedTag: String?
+    @State private var selectedLocation: String?
     @State private var showingAdd = false
     @State private var showingCategories = false
     @State private var isSelectionMode = false
@@ -58,6 +59,8 @@ struct ContentView: View {
                 || doc.tags.contains { $0.localizedCaseInsensitiveContains(searchText) }
                 // Auch das Aktenzeichen ist durchsuchbar.
                 || doc.fileNumber.localizedCaseInsensitiveContains(searchText)
+                // Auch der physische Ablageort ist durchsuchbar.
+                || doc.storageLocation.localizedCaseInsensitiveContains(searchText)
                 // Auch der per Texterkennung erfasste Inhalt von Scans und
                 // Foto-Anhängen ist durchsuchbar – so findet man gescannte
                 // Belege über ihren Inhalt.
@@ -65,7 +68,9 @@ struct ContentView: View {
             let matchesCategory = selectedCategory == nil || doc.category == selectedCategory
             let matchesStatus = selectedStatus == nil || doc.status == selectedStatus
             let matchesTag = selectedTag == nil || doc.tags.contains { $0.caseInsensitiveCompare(selectedTag!) == .orderedSame }
-            return matchesSearch && matchesCategory && matchesStatus && matchesTag
+            let trimmedLocation = doc.storageLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesLocation = selectedLocation == nil || trimmedLocation.caseInsensitiveCompare(selectedLocation!) == .orderedSame
+            return matchesSearch && matchesCategory && matchesStatus && matchesTag && matchesLocation
         }
         return sortOrder.sort(matches)
     }
@@ -77,6 +82,17 @@ struct ContentView: View {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         return Array(Set(tags)).sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+
+    /// Alle bereits vergebenen Ablageorte im Datenbestand – alphabetisch
+    /// und ohne Dubletten, als Grundlage der Filterchips.
+    private var availableLocations: [String] {
+        let locations = documents.map { $0.storageLocation }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return Array(Set(locations)).sorted {
             $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
         }
     }
@@ -779,6 +795,17 @@ struct ContentView: View {
                         tagChip(tag)
                     }
                 }
+
+                if !availableLocations.isEmpty {
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(width: 1, height: 18)
+                        .padding(.horizontal, 2)
+
+                    ForEach(availableLocations, id: \.self) { location in
+                        locationChip(location)
+                    }
+                }
             }
         }
     }
@@ -836,15 +863,39 @@ struct ContentView: View {
         .buttonStyle(.plain)
     }
 
+    /// Chip eines Ablageorts in der Filterleiste: ein Tipp wählt ihn aus,
+    /// ein weiterer hebt die Auswahl wieder auf.
+    private func locationChip(_ location: String) -> some View {
+        let isSelected = selectedLocation?.caseInsensitiveCompare(location) == .orderedSame
+        return Button {
+            withAnimation(.snappy) { selectedLocation = isSelected ? nil : location }
+        } label: {
+            Label(location, systemImage: "archivebox")
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule().fill(isSelected ? Color.accentColor : Color(.secondarySystemGroupedBackground))
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Kompakte Dokumentzeile
 
-    /// Untertitel der Zeile: Aktenzeichen (sofern vorhanden) · Kategorie · Datum.
+    /// Untertitel der Zeile: Aktenzeichen (sofern vorhanden) · Kategorie ·
+    /// Ablageort (sofern vorhanden) · Datum.
     private func rowSubtitle(_ doc: OfficeDocument) -> String {
         var parts: [String] = []
         if !doc.fileNumber.isEmpty {
             parts.append("AZ \(doc.fileNumber)")
         }
         parts.append(doc.category.name)
+        let location = doc.storageLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !location.isEmpty {
+            parts.append("Ort: \(location)")
+        }
         parts.append(doc.updatedAt.formatted(date: .numeric, time: .omitted))
         return parts.joined(separator: " · ")
     }

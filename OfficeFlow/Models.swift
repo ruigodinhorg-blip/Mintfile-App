@@ -132,6 +132,10 @@ final class OfficeDocument {
     /// im Detail und in der Liste, ist in der Volltextsuche einbezogen und
     /// wird mit dem Dokument synchronisiert. Kopien erhalten keins.
     var fileNumber: String = ""
+    /// Physischer Ablageort des Papieroriginals (z. B. "Schrank B,
+    /// Ordner 12"). Freier Text, erscheint im Detail und in der Liste,
+    /// ist durchsuchbar und filterbar und wird synchronisiert.
+    var storageLocation: String = ""
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
     /// Notiz-Historie: zeitstempelbezogene Kommentare am Dokument
