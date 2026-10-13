@@ -4,10 +4,21 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>Mintfile</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.organizationName.OfficeFlow</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>mintfile</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.organizationName.OfficeFlow</string>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>

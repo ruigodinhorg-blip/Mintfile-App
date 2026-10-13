@@ -6,7 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		27FF2B1DC03BF9D62DB1FCF7 /* MintfileWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 3553CC6B707415666F0F0EEF /* MintfileWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F87491051EDC03CC0EDEB2AC /* MintfileWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 955F9540294EC5ED49AC73BF /* MintfileWidget.swift */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
+		070149752F15EC307393CC78 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 184F59042E6ACF1E00FBE038 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D89DCDEDADF6F62B99374BEE;
+			remoteInfo = MintfileWidget;
+		};
 		184F591A2E6ACF2000FBE038 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 184F59042E6ACF1E00FBE038 /* Project object */;
@@ -23,11 +35,29 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		90137EFB93C6B63A7923922E /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				27FF2B1DC03BF9D62DB1FCF7 /* MintfileWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		13854FF594E3884577A982BB /* Info.plist */ = {isa = PBXFileReference; explicitFileType = text.plist; lastKnownFileType = text.plist.xml; name = Info.plist; path = Info.plist; sourceTree = "<group>"; };
 		184F590C2E6ACF1E00FBE038 /* OfficeFlow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OfficeFlow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		184F59192E6ACF2000FBE038 /* OfficeFlowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OfficeFlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		184F59232E6ACF2000FBE038 /* OfficeFlowUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OfficeFlowUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3553CC6B707415666F0F0EEF /* MintfileWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; name = MintfileWidget.appex; path = MintfileWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4E1B57BE9CB1621A6FE30018 /* OfficeFlow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = OfficeFlow.entitlements; path = OfficeFlow/OfficeFlow.entitlements; sourceTree = "<group>"; };
+		92F1EB5D263A9C3044644488 /* MintfileWidget.entitlements */ = {isa = PBXFileReference; explicitFileType = text.plist.entitlements; lastKnownFileType = text.plist.entitlements; name = MintfileWidget.entitlements; path = MintfileWidget.entitlements; sourceTree = "<group>"; };
+		955F9540294EC5ED49AC73BF /* MintfileWidget.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; lastKnownFileType = sourcecode.swift; name = MintfileWidget.swift; path = MintfileWidget.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -83,6 +113,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ECBB8F1B37C988CDDB2E9904 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -94,6 +131,7 @@
 				184F59262E6ACF2000FBE038 /* OfficeFlowUITests */,
 				184F590D2E6ACF1E00FBE038 /* Products */,
 				4E1B57BE9CB1621A6FE30018 /* OfficeFlow.entitlements */,
+				DB85790DE47EC1E801D43473 /* MintfileWidget */,
 			);
 			sourceTree = "<group>";
 		};
@@ -103,8 +141,20 @@
 				184F590C2E6ACF1E00FBE038 /* OfficeFlow.app */,
 				184F59192E6ACF2000FBE038 /* OfficeFlowTests.xctest */,
 				184F59232E6ACF2000FBE038 /* OfficeFlowUITests.xctest */,
+				3553CC6B707415666F0F0EEF /* MintfileWidget.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		DB85790DE47EC1E801D43473 /* MintfileWidget */ = {
+			isa = PBXGroup;
+			children = (
+				955F9540294EC5ED49AC73BF /* MintfileWidget.swift */,
+				13854FF594E3884577A982BB /* Info.plist */,
+				92F1EB5D263A9C3044644488 /* MintfileWidget.entitlements */,
+			);
+			name = MintfileWidget;
+			path = MintfileWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -117,10 +167,12 @@
 				184F59082E6ACF1E00FBE038 /* Sources */,
 				184F59092E6ACF1E00FBE038 /* Frameworks */,
 				184F590A2E6ACF1E00FBE038 /* Resources */,
+				90137EFB93C6B63A7923922E /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				463A0B5FB3A700ACF26C9BC0 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				184F590E2E6ACF1E00FBE038 /* OfficeFlow */,
@@ -179,6 +231,25 @@
 			productReference = 184F59232E6ACF2000FBE038 /* OfficeFlowUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		D89DCDEDADF6F62B99374BEE /* MintfileWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 758E99904C2C4BC828D184CC /* Build configuration list for PBXNativeTarget "MintfileWidget" */;
+			buildPhases = (
+				3B061335732391D514C5FCBB /* Sources */,
+				ECBB8F1B37C988CDDB2E9904 /* Frameworks */,
+				11C745C1B70722206C8B462E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MintfileWidget;
+			packageProductDependencies = (
+			);
+			productName = MintfileWidget;
+			productReference = 3553CC6B707415666F0F0EEF /* MintfileWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -222,11 +293,19 @@
 				184F590B2E6ACF1E00FBE038 /* OfficeFlow */,
 				184F59182E6ACF2000FBE038 /* OfficeFlowTests */,
 				184F59222E6ACF2000FBE038 /* OfficeFlowUITests */,
+				D89DCDEDADF6F62B99374BEE /* MintfileWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		11C745C1B70722206C8B462E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		184F590A2E6ACF1E00FBE038 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -272,6 +351,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3B061335732391D514C5FCBB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F87491051EDC03CC0EDEB2AC /* MintfileWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -284,6 +371,12 @@
 			isa = PBXTargetDependency;
 			target = 184F590B2E6ACF1E00FBE038 /* OfficeFlow */;
 			targetProxy = 184F59242E6ACF2000FBE038 /* PBXContainerItemProxy */;
+		};
+		463A0B5FB3A700ACF26C9BC0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = MintfileWidget;
+			target = D89DCDEDADF6F62B99374BEE /* MintfileWidget */;
+			targetProxy = 070149752F15EC307393CC78 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -551,6 +644,66 @@
 			};
 			name = Release;
 		};
+		6E298B5285D286A11D083C53 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MintfileWidget/MintfileWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = en;
+				EXECUTABLE_NAME = "$(PRODUCT_NAME)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MintfileWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.organizationName.OfficeFlow.mintfilewidget;
+				PRODUCT_BUNDLE_PACKAGE_TYPE = "XPC!";
+				PRODUCT_MODULE_NAME = MintfileWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		7A5A3FA063FCB9F1C7432636 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MintfileWidget/MintfileWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = en;
+				EXECUTABLE_NAME = "$(PRODUCT_NAME)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MintfileWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.organizationName.OfficeFlow.mintfilewidget;
+				PRODUCT_BUNDLE_PACKAGE_TYPE = "XPC!";
+				PRODUCT_MODULE_NAME = MintfileWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -586,6 +739,15 @@
 			buildConfigurations = (
 				184F59342E6ACF2000FBE038 /* Debug */,
 				184F59352E6ACF2000FBE038 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		758E99904C2C4BC828D184CC /* Build configuration list for PBXNativeTarget "MintfileWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A5A3FA063FCB9F1C7432636 /* Debug */,
+				6E298B5285D286A11D083C53 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

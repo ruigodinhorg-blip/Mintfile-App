@@ -361,6 +361,9 @@ struct ContentView: View {
                 if phase == .background {
                     UserDefaults.standard.set(false, forKey: "officeflow.launchCrashed")
                     UserDefaults.standard.set(0, forKey: "officeflow.crashStreak")
+                    // Beim Verlassen der App den Widget-Schnappschuss
+                    // aktualisieren, damit das Widget aktuelle Daten zeigt.
+                    DueWidgetSnapshot.refresh(documents: documents)
                 }
             }
             .task {
@@ -368,6 +371,8 @@ struct ContentView: View {
                 TrashBin.purgeExpired(in: modelContext)
                 // Geplante Erinnerungen mit dem Datenbestand abgleichen.
                 await ReminderManager.syncAll(documents)
+                // Schnappschuss für das Startbildschirm-Widget aktualisieren.
+                DueWidgetSnapshot.refresh(documents: documents)
             }
         }
     }
