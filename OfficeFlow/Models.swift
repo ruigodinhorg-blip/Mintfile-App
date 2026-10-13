@@ -90,6 +90,23 @@ enum RecurrenceRule: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Dokument-Kommentare
+
+/// Ein zeitstempelbezogener Notizeintrag am Dokument, z. B. "Kollegen am
+/// 12.10. vorgelegt". Wird als Teil des Dokuments gespeichert und über
+/// iCloud mit synchronisiert.
+struct DocumentComment: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var text: String = ""
+    var createdAt: Date = Date()
+
+    init(text: String, createdAt: Date = Date()) {
+        self.id = UUID()
+        self.text = text
+        self.createdAt = createdAt
+    }
+}
+
 @Model
 final class OfficeDocument {
     var title: String = ""
@@ -112,6 +129,9 @@ final class OfficeDocument {
     var deletedAt: Date?
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
+    /// Notiz-Historie: zeitstempelbezogene Kommentare am Dokument
+    /// (z. B. "Kollegen am 12.10. vorgelegt"). Neuere Einträge oben.
+    var comments: [DocumentComment] = []
     // Für die iCloud-Synchronisierung muss jede Beziehung optional sein und
     // einen Inversen-Partner haben – daher die optionale Liste hier.
     @Relationship(deleteRule: .cascade, inverse: \DocumentAttachment.document)
@@ -122,6 +142,11 @@ final class OfficeDocument {
             if $0.orderIndex != $1.orderIndex { return $0.orderIndex < $1.orderIndex }
             return $0.createdAt < $1.createdAt
         }
+    }
+
+    /// Kommentare der Historie, neueste zuerst.
+    var commentList: [DocumentComment] {
+        comments.sorted { $0.createdAt > $1.createdAt }
     }
 
     // Der Inverse wird auf DocumentCategory.documents deklariert.

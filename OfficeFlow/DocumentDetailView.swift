@@ -35,6 +35,12 @@ struct DocumentDetailView: View {
     @State private var lastStatusRaw = ""
     // Duplizieren: Nach dem Anlegen der Kopie wird sie direkt geöffnet.
     @State private var duplicatedDocument: OfficeDocument?
+    // Dokument-Kommentare: Notiz-Historie am Dokument.
+    @State private var showingNewComment = false
+    @State private var newCommentText = ""
+    @State private var showingEditComment = false
+    @State private var editedCommentText = ""
+    @State private var editingComment: DocumentComment?
 
     var body: some View {
         ScrollView {
@@ -44,6 +50,7 @@ struct DocumentDetailView: View {
                 if !document.documentContent.isEmpty {
                     contentCard
                 }
+                commentsCard
                 attachmentsCard
             }
             .padding()
@@ -125,15 +132,8 @@ struct DocumentDetailView: View {
             AttachmentViewerView(attachments: document.attachmentList, startIndex: viewerIndex)
         }
         .onChange(of: photoSelection) { items in
-            guard !items.isEmpty else { return }
-            Task { @MainActor in
-                for item in items {
-                    if let rawData = try? await item.loadTransferable(type: Data.self) {
-                        let data = AttachmentStore.processedData(from: rawData)
-                        AttachmentStore.storeAttachment(data, for: document, in: modelContext)
-                    }
-                }
-                photoSelection = []
+            if !items.isEmpty {
+                Task { await addPhotos(items) }
             }
         }
         .confirmationDialog(
@@ -172,6 +172,22 @@ struct DocumentDetailView: View {
         } message: {
             Text("Aktiviere Benachrichtigungen für OfficeFlow in den Systemeinstellungen, um Erinnerungen zu erhalten.")
         }
+        .alert("Neuer Kommentar", isPresented: $showingNewComment) {
+            TextField("z. B. Kollegen am 12.10. vorgelegt", text: $newCommentText, axis: .vertical)
+            Button("Speichern") { addComment() }
+            Button("Abbrechen", role: .cancel) { newCommentText = "" }
+        } message: {
+            Text("Der Kommentar wird mit Datum am Dokument gespeichert.")
+        }
+        .alert("Kommentar bearbeiten",
+               isPresented: $showingEditComment,
+               presenting: editingComment) { comment in
+            TextField("Kommentar", text: $editedCommentText, axis: .vertical)
+            Button("Speichern") { updateComment(comment) }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { _ in
+            Text("Der Text der Notiz wird geändert, das Datum bleibt erhalten.")
+        }
         .onAppear {
             reminderOn = document.reminderEnabled
             lastStatusRaw = document.statusRaw
@@ -181,26 +197,7 @@ struct DocumentDetailView: View {
             Task { await ReminderManager.schedule(for: document) }
         }
         .onChange(of: document.statusRaw) { newValue in
-            let previous = lastStatusRaw.isEmpty ? document.statusRaw : lastStatusRaw
-            lastStatusRaw = newValue
-
-            // Beim Erledigen (Genehmigt/Archiviert) wird die Erinnerung entfernt.
-            if newValue == DocStatus.genehmigt.rawValue || newValue == DocStatus.archiviert.rawValue {
-                guard document.reminderEnabled else { return }
-                document.reminderEnabled = false
-                reminderOn = false
-                try? modelContext.save()
-                Task { await ReminderManager.cancel(for: document) }
-            }
-
-            // Wiederkehrende Fälligkeit: Wird das Dokument erledigt, legt
-            // die App automatisch das nächste Dokument mit verschobener
-            // Fälligkeit an, damit die Pflicht nicht vergessen wird.
-            let finished = newValue == DocStatus.genehmigt.rawValue || newValue == DocStatus.archiviert.rawValue
-            let wasFinished = previous == DocStatus.genehmigt.rawValue || previous == DocStatus.archiviert.rawValue
-            if finished && !wasFinished && document.recurrence != nil && document.dueDate != nil {
-                RecurringDue.createNextDocument(for: document, in: modelContext)
-            }
+            handleStatusChange(newValue)
         }
     }
 
@@ -229,26 +226,71 @@ struct DocumentDetailView: View {
                 set: { newValue in
                     if newValue {
                         Task { @MainActor in
-                            let granted = await ReminderManager.requestAuthorization()
-                            if granted {
-                                document.reminderEnabled = true
-                                reminderOn = true
-                                try? modelContext.save()
-                                await ReminderManager.schedule(for: document)
-                            } else {
-                                reminderOn = false
-                                showingPermissionAlert = true
-                            }
+                            await enableReminder()
                         }
                     } else {
-                        reminderOn = false
-                        document.reminderEnabled = false
-                        try? modelContext.save()
-                        Task { await ReminderManager.cancel(for: document) }
+                        disableReminder()
                     }
                 }
             ))
             .labelsHidden()
+        }
+    }
+
+    @MainActor
+    private func enableReminder() async {
+        let granted = await ReminderManager.requestAuthorization()
+        guard granted else {
+            reminderOn = false
+            showingPermissionAlert = true
+            return
+        }
+        document.reminderEnabled = true
+        reminderOn = true
+        try? modelContext.save()
+        await ReminderManager.schedule(for: document)
+    }
+
+    private func disableReminder() {
+        reminderOn = false
+        document.reminderEnabled = false
+        try? modelContext.save()
+        Task { await ReminderManager.cancel(for: document) }
+    }
+
+    /// Ausgewählte Fotos verarbeiten, am Dokument speichern und die
+    /// Auswahl danach zurücksetzen.
+    private func addPhotos(_ items: [PhotosPickerItem]) async {
+        for item in items {
+            if let rawData = try? await item.loadTransferable(type: Data.self) {
+                let data = AttachmentStore.processedData(from: rawData)
+                AttachmentStore.storeAttachment(data, for: document, in: modelContext)
+            }
+        }
+        photoSelection = []
+    }
+
+    /// Statuswechsel verarbeiten: Beim Erledigen (Genehmigt/Archiviert)
+    /// wird die Erinnerung entfernt; bei wiederkehrenden Fälligkeiten
+    /// legt die App automatisch das nächste Dokument an.
+    private func handleStatusChange(_ newValue: String) {
+        let previous = lastStatusRaw.isEmpty ? document.statusRaw : lastStatusRaw
+        lastStatusRaw = newValue
+
+        let isFinished = newValue == DocStatus.genehmigt.rawValue
+            || newValue == DocStatus.archiviert.rawValue
+        let wasFinished = previous == DocStatus.genehmigt.rawValue
+            || previous == DocStatus.archiviert.rawValue
+
+        if isFinished, document.reminderEnabled {
+            document.reminderEnabled = false
+            reminderOn = false
+            try? modelContext.save()
+            Task { await ReminderManager.cancel(for: document) }
+        }
+
+        if isFinished, !wasFinished, document.recurrence != nil, document.dueDate != nil {
+            RecurringDue.createNextDocument(for: document, in: modelContext)
         }
     }
 
@@ -701,6 +743,135 @@ struct DocumentDetailView: View {
             Text(value)
                 .font(.subheadline.weight(.medium))
         }
+    }
+
+    // MARK: - Kommentare (Notiz-Historie)
+
+    /// Karte mit der Notiz-Historie unter dem Inhalt: Kommentare mit Datum,
+    /// antippbar zum Bearbeiten, Löschen über das Kontextmenü.
+    private var commentsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Kommentare")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                if !document.commentList.isEmpty {
+                    Text("\(document.commentList.count)")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                        .foregroundStyle(.tint)
+                }
+                Spacer()
+                Button {
+                    newCommentText = ""
+                    showingNewComment = true
+                } label: {
+                    Label("Neu", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.tint)
+                }
+            }
+
+            if document.commentList.isEmpty {
+                Text("Noch keine Kommentare. Halte fest, was zu diesem Dokument passiert – z. B. „Kollegen am 12.10. vorgelegt“.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(document.commentList) { comment in
+                        commentRow(comment)
+                        if comment != document.commentList.last {
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    private func commentRow(_ comment: DocumentComment) -> some View {
+        Button {
+            editingComment = comment
+            editedCommentText = comment.text
+            showingEditComment = true
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "text.bubble")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.tint)
+                    .frame(width: 22)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(comment.text)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                    Text(comment.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                editingComment = comment
+                editedCommentText = comment.text
+                showingEditComment = true
+            } label: {
+                Label("Bearbeiten", systemImage: "pencil")
+            }
+            Button(role: .destructive) {
+                deleteComment(comment)
+            } label: {
+                Label("Löschen", systemImage: "trash")
+            }
+        }
+    }
+
+    private func addComment() {
+        let text = newCommentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        withAnimation(.snappy) {
+            document.comments.append(DocumentComment(text: text))
+        }
+        document.updatedAt = Date()
+        try? modelContext.save()
+        newCommentText = ""
+    }
+
+    private func updateComment(_ comment: DocumentComment) {
+        let text = editedCommentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let index = document.comments.firstIndex(where: { $0.id == comment.id }),
+              !text.isEmpty else { return }
+        withAnimation(.snappy) {
+            document.comments[index].text = text
+        }
+        document.updatedAt = Date()
+        try? modelContext.save()
+        editingComment = nil
+    }
+
+    private func deleteComment(_ comment: DocumentComment) {
+        withAnimation(.snappy) {
+            document.comments.removeAll { $0.id == comment.id }
+        }
+        document.updatedAt = Date()
+        try? modelContext.save()
+        editingComment = nil
     }
 }
 
