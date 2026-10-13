@@ -14,6 +14,12 @@ enum AppDescriptionPDF {
     /// Erzeugt die App-Beschreibung als DIN-A4-PDF und gibt die
     /// Datei-URL zurück (Teilen über ShareItem in ContentView).
     static func makePDF() -> URL? {
+        // App-Version (aus den Projekteinstellungen) und Copyright-Jahr.
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+            as? String ?? "1.0"
+        let year = Calendar.current.component(.year, from: Date())
+        let copyright = "© \(year) Rui Godinho"
+
         let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // DIN A4 (72 dpi)
         let margin: CGFloat = 56
         let contentWidth = pageRect.width - margin * 2
@@ -34,7 +40,7 @@ enum AppDescriptionPDF {
                 let dateFormatter = DateFormatter()
                 dateFormatter.locale = Locale(identifier: "de_DE")
                 dateFormatter.dateStyle = .long
-                let footer = "Mintfile – Deine Bürodokumente, immer griffbereit. · Stand: \(dateFormatter.string(from: Date()))"
+                let footer = "Mintfile · Version \(version) · \(copyright) · Stand: \(dateFormatter.string(from: Date()))"
                 NSAttributedString(string: footer, attributes: footerAttrs).draw(
                     at: CGPoint(x: margin, y: pageRect.height - margin + 12)
                 )
@@ -97,7 +103,9 @@ enum AppDescriptionPDF {
             draw("Mintfile", font: .systemFont(ofSize: 32, weight: .bold),
                  color: UIColor(red: 0.08, green: 0.55, blue: 0.42, alpha: 1), spacingAfter: 4)
             draw("Deine Bürodokumente – gescannt, sortiert, erledigt.",
-                 font: .systemFont(ofSize: 14, weight: .medium), color: .darkGray, spacingAfter: 10)
+                 font: .systemFont(ofSize: 14, weight: .medium), color: .darkGray, spacingAfter: 4)
+            draw("Version \(version) · \(copyright)",
+                 font: .systemFont(ofSize: 11, weight: .semibold), color: UIColor(white: 0.45, alpha: 1), spacingAfter: 12)
             draw("Mintfile bringt die Büroablage aufs iPhone: Dokumente scannen, anlegen, wiederfinden und erledigen – mit Fälligkeiten, Briefen und Auswertungen. Alles wird lokal gespeichert und per iCloud zwischen iPhone und iPad synchronisiert.",
                  font: .systemFont(ofSize: 11.5), color: .darkGray, spacingAfter: 18)
 
@@ -164,6 +172,15 @@ enum AppDescriptionPDF {
                          color: UIColor(white: 0.25, alpha: 1), spacingAfter: 5, indent: 10)
                 }
             }
+
+            // Copyright-Abschluss am Ende des Dokuments.
+            y += 16
+            ensureSpace(40)
+            draw("Mintfile Version \(version)",
+                 font: .systemFont(ofSize: 12, weight: .bold),
+                 color: UIColor(red: 0.08, green: 0.55, blue: 0.42, alpha: 1), spacingAfter: 3)
+            draw("\(copyright) · Alle Rechte vorbehalten.",
+                 font: .systemFont(ofSize: 10.5), color: UIColor(white: 0.45, alpha: 1), spacingAfter: 0)
 
             // MARK: Fußzeile je Seite (wird bei newPage() gezeichnet)
         }
