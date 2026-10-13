@@ -33,6 +33,8 @@ struct ContentView: View {
     @State private var shareItem: ShareItem?
     @State private var crashStep: String?
     @State private var showAllDue = false
+    // Sicherheitseinstellungen (App-Sperre)
+    @State private var showingSecurity = false
     // Schnell-Scan: Kamera direkt öffnen, danach minimales Formular.
     @State private var showingQuickScan = false
     @State private var scannedPages: [UIImage] = []
@@ -187,6 +189,13 @@ struct ContentView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
+                        showingSecurity = true
+                    } label: {
+                        Label("Sicherheit",
+                              systemImage: AppLockManager.isEnabled ? "lock.fill" : "lock.open")
+                    }
+
+                    Button {
                         if isSelectionMode {
                             exitSelectionMode()
                         } else {
@@ -234,6 +243,9 @@ struct ContentView: View {
             }
             .sheet(item: $shareItem) { item in
                 ShareSheet(items: [item.url])
+            }
+            .sheet(isPresented: $showingSecurity) {
+                SecuritySettingsView()
             }
             .onAppear {
                 seedIfNeeded()

@@ -31,6 +31,10 @@ struct OfficeFlowApp: App {
 
     private var container: ModelContainer?
 
+    // Optionale App-Sperre: Gesperrt beim Start, falls aktiviert.
+    @State private var isLocked = AppLockManager.isEnabled
+    @Environment(\.scenePhase) private var scenePhase
+
     init() {
         if Self.diagnosticBuild {
             var log = UserDefaults.standard.stringArray(forKey: "officeflow.launchLog") ?? []
@@ -229,6 +233,21 @@ struct OfficeFlowApp: App {
                     }
                 }
                 .modelContainer(container!)
+                .overlay {
+                    if isLocked {
+                        LockScreenView {
+                            withAnimation(.snappy) { isLocked = false }
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    // Verlassen in den Hintergrund sperrt die App wieder,
+                    // sofern die Sperre aktiviert ist.
+                    if phase == .background, AppLockManager.isEnabled {
+                        isLocked = true
+                    }
+                }
             }
         }
     }

@@ -421,9 +421,9 @@
           "title" : "Sperrbildschirm"
         }
       ],
-      "status" : "pending",
+      "status" : "done",
       "title" : "App-Sperre mit Face ID",
-      "updatedAt" : "2026-10-13T11:15:01Z"
+      "updatedAt" : "2026-10-13T11:23:02Z"
     },
     {
       "createdAt" : "2026-10-13T11:15:01Z",
