@@ -378,6 +378,15 @@ struct DocumentDetailView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.tint)
                 }
+                if !document.attachmentList.isEmpty {
+                    Button {
+                        exportAttachmentsPDF()
+                    } label: {
+                        Label("PDF", systemImage: "doc.on.doc")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.tint)
+                    }
+                }
             }
 
             if document.attachmentList.isEmpty {
@@ -439,6 +448,13 @@ struct DocumentDetailView: View {
             let raw = page.jpegData(compressionQuality: 0.9) ?? Data()
             let data = AttachmentStore.processedData(from: raw, maxDimension: 2000)
             AttachmentStore.storeAttachment(data, for: document, in: modelContext)
+        }
+    }
+
+    /// Alle Anhänge als ein zusammengeführtes PDF exportieren.
+    private func exportAttachmentsPDF() {
+        if let url = DocumentPDFComposer.makeAttachmentPDF(for: document) {
+            shareItem = ShareItem(url: url)
         }
     }
 

@@ -195,6 +195,96 @@ enum DocumentPDFComposer {
     }
 }
 
+// MARK: - Anhänge als zusammengeführtes PDF
+
+extension DocumentPDFComposer {
+
+    /// Erzeugt aus allen Anhängen (Scans/Fotos/PDFs) eines Dokuments ein
+    /// mehrseitiges PDF in Anhang-Reihenfolge: Fotos und Scans werden als
+    /// seitenfüllende Bilder gezeichnet, PDF-Anhänge werden seitenweise
+    /// übernommen.
+    static func makeAttachmentPDF(for document: OfficeDocument) -> URL? {
+        let attachments = document.attachmentList
+        guard !attachments.isEmpty else { return nil }
+
+        // Anhang-Reihenfolge: erst alle Bilder/Scans als Seiten, dann die
+        // Seiten jedes PDF-Anhangs.
+        var pages: [CGPDFPage?] = []      // PDF-Seiten (nil-Platzhalter für Bilder)
+        var images: [UIImage?] = []
+
+        for attachment in attachments {
+            if attachment.isPDF {
+                guard let pdf = attachment.pdfDocument else { continue }
+                for index in 0..<pdf.pageCount {
+                    pages.append(pdf.page(at: index)?.pageRef)
+                    images.append(nil)
+                }
+            } else if let image = attachment.image {
+                pages.append(nil)
+                images.append(image)
+            }
+        }
+        guard !pages.isEmpty else { return nil }
+
+        let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // A4 (72 dpi)
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+
+        let safeName = document.title
+            .replacingOccurrences(of: "[/\\\\?%*:|\"<>\\n]", with: "-", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let data = renderer.pdfData { context in
+            let cg = context.cgContext
+
+            for (index, pdfPage) in pages.enumerated() {
+                context.beginPage()
+                let bounds = cg.boundingBoxOfClipPath
+
+                if let pdfPage {
+                    // PDF-Seite im Seitenverhältnis einpassen und zeichnen.
+                    let mediaBox = pdfPage.getBoxRect(.mediaBox)
+                    guard mediaBox.width > 0, mediaBox.height > 0 else { continue }
+                    let scale = min(bounds.width / mediaBox.width,
+                                    bounds.height / mediaBox.height)
+                    let size = CGSize(width: mediaBox.width * scale,
+                                      height: mediaBox.height * scale)
+                    let origin = CGPoint(x: (bounds.width - size.width) / 2,
+                                         y: (bounds.height - size.height) / 2)
+                    cg.saveGState()
+                    cg.translateBy(x: origin.x, y: origin.y + size.height)
+                    cg.scaleBy(x: scale, y: -scale)
+                    cg.drawPDFPage(pdfPage)
+                    cg.restoreGState()
+                } else if let image = images[index] {
+                    // Foto/Scan seitenfüllend einpassen (contain).
+                    let imageWidth = image.size.width * image.scale
+                    let imageHeight = image.size.height * image.scale
+                    guard imageWidth > 0, imageHeight > 0 else { continue }
+                    let scale = min(bounds.width / imageWidth,
+                                    bounds.height / imageHeight)
+                    let size = CGSize(width: imageWidth * scale,
+                                      height: imageHeight * scale)
+                    let origin = CGPoint(x: (bounds.width - size.width) / 2,
+                                         y: (bounds.height - size.height) / 2)
+                    let rect = CGRect(origin: origin, size: size)
+                    UIColor.white.setFill()
+                    cg.fill(bounds)
+                    image.draw(in: rect)
+                }
+            }
+        }
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(safeName)-Anhaenge-\(Int(Date().timeIntervalSince1970)).pdf")
+        do {
+            try data.write(to: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
+}
+
 // MARK: - E-Mail als PDF
 
 enum MailPDFComposer {
@@ -354,7 +444,6 @@ extension DocumentAttachment {
         return page.thumbnail(of: CGSize(width: 400, height: 566), for: .mediaBox)
     }
 }
-
 /// PDF-Betrachter für den Vollbild-Viewer der Anhänge.
 struct PDFKitView: UIViewRepresentable {
     let document: PDFDocument
