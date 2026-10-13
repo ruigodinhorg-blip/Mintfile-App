@@ -43,6 +43,8 @@ struct ContentView: View {
     @State private var showingQuickScanForm = false
     // Duplizieren: Nach dem Anlegen der Kopie wird sie direkt geöffnet.
     @State private var duplicatedDocument: OfficeDocument?
+    // Backup als ZIP: während der Erzeugung erscheint ein Fortschritts-Hinweis.
+    @State private var isBackingUp = false
     // Sortierung der Dokumentliste: bleibt bis zum App-Neustart erhalten.
     @State private var sortOrder = DocumentSortOrder.stored
 
@@ -167,6 +169,22 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Color(.systemGroupedBackground))
+            .overlay {
+                if isBackingUp {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Backup wird erstellt …")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .padding(20)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(Color(.secondarySystemGroupedBackground))
+                            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                    )
+                    .padding(32)
+                }
+            }
             .navigationTitle("Mintfile")
             .searchable(text: $searchText, prompt: "Dokumente durchsuchen")
             .navigationDestination(for: OfficeDocument.self) { doc in
@@ -226,6 +244,13 @@ struct ContentView: View {
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        makeBackup()
+                    } label: {
+                        Label("Backup als ZIP", systemImage: "archivebox.fill")
+                    }
+                    .disabled(documents.isEmpty || isBackingUp)
+
                     Menu {
                         Picker("Sortierung", selection: $sortOrder) {
                             ForEach(DocumentSortOrder.allCases) { order in
@@ -365,6 +390,23 @@ struct ContentView: View {
     private func exitSelectionMode() {
         isSelectionMode = false
         selectedDocIDs.removeAll()
+    }
+
+    /// Backup aller Dokumente als ZIP-Datei: erzeugt pro Dokument einen
+    /// Ordner mit PDF-Export und Anhängen plus CSV-Übersicht und öffnet
+    /// das Teilen-Menü. Der Fortschritts-Hinweis erscheint, bevor die
+    /// (kurz blockierende) Erzeugung beginnt.
+    private func makeBackup() {
+        let docs = documents
+        guard !docs.isEmpty, !isBackingUp else { return }
+        withAnimation(.snappy) { isBackingUp = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            let url = DocumentBackupBuilder.makeBackupZIP(for: docs)
+            withAnimation(.snappy) { isBackingUp = false }
+            if let url {
+                shareItem = ShareItem(url: url)
+            }
+        }
     }
 
     private func exportSelection() {

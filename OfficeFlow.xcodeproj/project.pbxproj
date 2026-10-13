@@ -127,6 +127,7 @@
 			);
 			name = OfficeFlow;
 			packageProductDependencies = (
+				215D9DC3462A194FE4E9E47D /* ZIPFoundation */,
 			);
 			productName = OfficeFlow;
 			productReference = 184F590C2E6ACF1E00FBE038 /* OfficeFlow.app */;
@@ -210,6 +211,9 @@
 			);
 			mainGroup = 184F59032E6ACF1E00FBE038;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				87FAAF6933841F3FE1B9D940 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 184F590D2E6ACF1E00FBE038 /* Products */;
 			projectDirPath = "";
@@ -587,6 +591,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		87FAAF6933841F3FE1B9D940 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.9.19;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		215D9DC3462A194FE4E9E47D /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 87FAAF6933841F3FE1B9D940 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 184F59042E6ACF1E00FBE038 /* Project object */;
 }
