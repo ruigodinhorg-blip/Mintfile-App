@@ -25,6 +25,10 @@ struct DocumentFormView: View {
     @State private var tagsText = ""
     @State private var pendingScans: [UIImage] = []
     @State private var showingScanner = false
+    // Schlagwort-Vorschläge aus dem per Texterkennung erkannten
+    // Text der Scans (gespeicherte Anhänge und frisch gescannte Seiten).
+    @State private var pendingScanTexts: [String] = []
+    @State private var suggestions: [String] = []
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -124,10 +128,35 @@ struct DocumentFormView: View {
                 Section {
                     TextField("z. B. miete, q1, kunde-a", text: $tagsText)
                         .autocorrectionDisabled()
+
+                    if !suggestions.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Vorschläge aus Scans", systemImage: "sparkles")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+
+                            FlowLayout(spacing: 8) {
+                                ForEach(suggestions, id: \.self) { tag in
+                                    Button {
+                                        applySuggestion(tag)
+                                    } label: {
+                                        Label(tag, systemImage: "plus")
+                                            .font(.caption.weight(.semibold))
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(Capsule().fill(Color.mint.opacity(0.15)))
+                                            .foregroundStyle(.mint)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
                 } header: {
                     Text("Schlagwörter")
                 } footer: {
-                    Text("Mehrere Schlagwörter mit Komma trennen.")
+                    Text("Mehrere Schlagwörter mit Komma trennen. Vorschläge aus dem erkannten Text der Scans per Tipp übernehmen.")
                 }
             }
             .navigationTitle(document == nil ? "Neues Dokument" : "Bearbeiten")
@@ -146,6 +175,7 @@ struct DocumentFormView: View {
             .sheet(isPresented: $showingScanner) {
                 DocumentScannerSheet { pages in
                     pendingScans.append(contentsOf: pages)
+                    recognizePendingScans(pages)
                 }
             }
         }
@@ -168,6 +198,55 @@ struct DocumentFormView: View {
         if let due = doc.dueDate {
             hasDueDate = true
             dueDate = due
+        }
+        refreshSuggestions()
+    }
+
+    // MARK: - Schlagwort-Vorschläge aus Scans
+
+    /// Berechnet die Vorschläge neu aus dem erkannten Text der
+    /// gespeicherten Anhänge und der frisch gescannten Seiten.
+    private func refreshSuggestions() {
+        var texts = pendingScanTexts
+        if let doc = document {
+            texts += doc.attachmentList.map(\.ocrText)
+        }
+        suggestions = TagSuggestionEngine.suggestions(
+            ocrTexts: texts,
+            existingTags: currentTags()
+        )
+    }
+
+    private func currentTags() -> [String] {
+        tagsText
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Übernimmt einen vorgeschlagenen Schlagwort-Chip ins Formular.
+    private func applySuggestion(_ tag: String) {
+        var tags = currentTags()
+        if !tags.contains(where: { $0.lowercased() == tag.lowercased() }) {
+            tags.append(tag)
+            tagsText = tags.joined(separator: ", ")
+        }
+        withAnimation(.snappy) {
+            suggestions.removeAll { $0 == tag }
+        }
+    }
+
+    /// Läuft die Texterkennung auf den frisch gescannten Seiten, sobald
+    /// sie im Formular ankommen, und leitet daraus Vorschläge ab.
+    private func recognizePendingScans(_ pages: [UIImage]) {
+        Task { @MainActor in
+            for page in pages {
+                guard let data = page.jpegData(compressionQuality: 0.9) else { continue }
+                let text = await TextRecognition.recognizeText(in: data)
+                guard !text.isEmpty else { continue }
+                pendingScanTexts.append(text)
+                refreshSuggestions()
+            }
         }
     }
 
