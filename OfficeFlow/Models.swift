@@ -106,6 +106,10 @@ final class OfficeDocument {
     /// Favorit: wichtige Dokumente werden im Schnellzugriff auf dem
     /// Startbildschirm gesammelt und sind mit einem Tipp wieder erreichbar.
     var isFavorite: Bool = false
+    /// Papierkorb: Zeitpunkt, zu dem das Dokument gelöscht wurde. Solange
+    /// gesetzt (30 Tage lang), liegt das Dokument im Papierkorb und ist
+    /// dort wiederherstellbar; danach wird es endgültig entfernt.
+    var deletedAt: Date?
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
     // Für die iCloud-Synchronisierung muss jede Beziehung optional sein und
@@ -133,6 +137,16 @@ final class OfficeDocument {
         guard let due = dueDate else { return false }
         return due < Calendar.current.startOfDay(for: Date())
             && status != .archiviert && status != .genehmigt
+    }
+
+    var isDeleted: Bool { deletedAt != nil }
+
+    /// Wie viele Tage das Dokument noch im Papierkorb bleibt, bevor es
+    /// endgültig gelöscht wird.
+    var daysRemainingInTrash: Int {
+        guard let deletedAt else { return 0 }
+        let days = Calendar.current.dateComponents([.day], from: deletedAt, to: Date()).day ?? 0
+        return max(0, 30 - days)
     }
 
     init(title: String,
@@ -184,6 +198,58 @@ enum RecurringDue {
         context.insert(next)
         try? context.save()
         return next
+    }
+}
+
+// MARK: - Papierkorb
+
+/// Gelöschte Dokumente wandern für 30 Tage in den Papierkorb und bleiben
+/// dort ansehbar, wiederherstellbar und endgültig löschbar. Nach den
+/// 30 Tagen werden sie automatisch endgültig entfernt.
+enum TrashBin {
+
+    /// Verschiebt ein Dokument in den Papierkorb und deaktiviert seine
+    /// Erinnerung, damit keine Benachrichtigungen mehr kommen.
+    @MainActor
+    static func moveToTrash(_ doc: OfficeDocument, in context: ModelContext) {
+        doc.deletedAt = Date()
+        doc.reminderEnabled = false
+        try? context.save()
+        Task { await ReminderManager.cancel(for: doc) }
+    }
+
+    /// Holt ein Dokument zurück in die normale Ablage.
+    @MainActor
+    static func restore(_ doc: OfficeDocument, in context: ModelContext) {
+        doc.deletedAt = nil
+        try? context.save()
+    }
+
+    /// Entfernt ein Dokument endgültig – inklusive aller Anhänge.
+    @MainActor
+    static func deletePermanently(_ doc: OfficeDocument, in context: ModelContext) {
+        Task { await ReminderManager.cancel(for: doc) }
+        context.delete(doc)
+        try? context.save()
+    }
+
+    /// Löscht alle Dokumente, deren 30-Tage-Frist abgelaufen ist. Läuft
+    /// beim Öffnen der App und beim Öffnen des Papierkorbs.
+    @MainActor
+    static func purgeExpired(in context: ModelContext) {
+        guard let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: Date()) else { return }
+        let all = (try? context.fetch(FetchDescriptor<OfficeDocument>())) ?? []
+        let expired = all.filter { doc in
+            guard let deletedAt = doc.deletedAt else { return false }
+            return deletedAt < cutoff
+        }
+        for doc in expired {
+            Task { await ReminderManager.cancel(for: doc) }
+            context.delete(doc)
+        }
+        if !expired.isEmpty {
+            try? context.save()
+        }
     }
 }
 

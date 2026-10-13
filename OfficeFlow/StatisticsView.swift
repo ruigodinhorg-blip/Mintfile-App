@@ -8,9 +8,14 @@ import SwiftData
 
 struct StatisticsView: View {
     @Query(sort: \OfficeDocument.updatedAt, order: .reverse)
-    private var documents: [OfficeDocument]
+    private var allDocuments: [OfficeDocument]
     @Query(sort: \DocumentCategory.createdAt)
     private var customCategories: [DocumentCategory]
+
+    /// Auswertung zählt nur Dokumente, die nicht im Papierkorb liegen.
+    private var documents: [OfficeDocument] {
+        allDocuments.filter { !$0.isDeleted }
+    }
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }

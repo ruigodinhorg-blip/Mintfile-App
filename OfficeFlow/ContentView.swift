@@ -10,9 +10,18 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \OfficeDocument.updatedAt, order: .reverse)
-    private var documents: [OfficeDocument]
+    private var allDocuments: [OfficeDocument]
     @Query(sort: \DocumentCategory.createdAt)
     private var customCategories: [DocumentCategory]
+
+    /// Alle Dokumente, die nicht im Papierkorb liegen.
+    private var documents: [OfficeDocument] {
+        allDocuments.filter { !$0.isDeleted }
+    }
+
+    private var trashedDocuments: [OfficeDocument] {
+        allDocuments.filter { $0.isDeleted }
+    }
 
     @State private var searchText = ""
     @State private var selectedCategory: DocCategory?
@@ -125,6 +134,23 @@ struct ContentView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
+                    NavigationLink {
+                        TrashView()
+                    } label: {
+                        Label("Papierkorb", systemImage: "trash.fill")
+                            .overlay(alignment: .topTrailing) {
+                                if !trashedDocuments.isEmpty {
+                                    Text("\(trashedDocuments.count)")
+                                        .font(.caption2.weight(.bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(Color.red))
+                                        .offset(x: 11, y: -9)
+                                }
+                            }
+                    }
                     NavigationLink {
                         AutoFilingView()
                     } label: {
@@ -244,6 +270,8 @@ struct ContentView: View {
                 }
             }
             .task {
+                // Abgelaufene Papierkorb-Einträge (älter als 30 Tage) entfernen.
+                TrashBin.purgeExpired(in: modelContext)
                 // Geplante Erinnerungen mit dem Datenbestand abgleichen.
                 await ReminderManager.syncAll(documents)
             }

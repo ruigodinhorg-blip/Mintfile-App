@@ -9,6 +9,7 @@ import PhotosUI
 
 struct DocumentDetailView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     let document: OfficeDocument
 
     @State private var showingEdit = false
@@ -137,14 +138,15 @@ struct DocumentDetailView: View {
             isPresented: $showingDeleteConfirm,
             titleVisibility: .visible
         ) {
-            Button("Löschen", role: .destructive) {
-                Task { await ReminderManager.cancel(for: document) }
-                modelContext.delete(document)
-                try? modelContext.save()
+            Button("In den Papierkorb verschieben", role: .destructive) {
+                withAnimation(.snappy) {
+                    TrashBin.moveToTrash(document, in: modelContext)
+                }
+                dismiss()
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("„\(document.title)“ wird endgültig entfernt.")
+            Text("„\(document.title)“ bleibt 30 Tage im Papierkorb wiederherstellbar und wird danach endgültig entfernt.")
         }
         .alert("Benachrichtigungen deaktiviert", isPresented: $showingPermissionAlert) {
             Button("OK", role: .cancel) {}
