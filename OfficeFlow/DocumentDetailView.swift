@@ -52,13 +52,18 @@ struct DocumentDetailView: View {
         .navigationTitle(document.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItemGroup(placement: .topBarLeading) {
                 Button {
                     if let url = DocumentPDFComposer.makePDF(for: [document]) {
                         shareItem = ShareItem(url: url)
                     }
                 } label: {
                     Label("Als PDF exportieren", systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    printDocumentPDF()
+                } label: {
+                    Label("Drucken", systemImage: "printer")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -390,6 +395,13 @@ struct DocumentDetailView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.tint)
                     }
+                    Button {
+                        printAttachmentsPDF()
+                    } label: {
+                        Label("Drucken", systemImage: "printer")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.tint)
+                    }
                 }
                 if document.attachmentList.count > 1 {
                     Button {
@@ -484,6 +496,20 @@ struct DocumentDetailView: View {
     private func exportAttachmentsPDF() {
         if let url = DocumentPDFComposer.makeAttachmentPDF(for: document) {
             shareItem = ShareItem(url: url)
+        }
+    }
+
+    /// Dokument als PDF erzeugen und direkt im iOS-Druckdialog drucken.
+    private func printDocumentPDF() {
+        if let url = DocumentPDFComposer.makePDF(for: [document]) {
+            DocumentPrinter.present(url: url, jobName: document.title)
+        }
+    }
+
+    /// Zusammengeführtes Anhang-PDF erzeugen und direkt drucken.
+    private func printAttachmentsPDF() {
+        if let url = DocumentPDFComposer.makeAttachmentPDF(for: document) {
+            DocumentPrinter.present(url: url, jobName: document.title)
         }
     }
 

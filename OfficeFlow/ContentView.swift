@@ -306,6 +306,15 @@ struct ContentView: View {
         }
     }
 
+    /// Auswahl als ein PDF drucken (AirPrint-Dialog).
+    private func printSelection() {
+        let docs = selectedDocs
+        guard !docs.isEmpty else { return }
+        if let url = DocumentPDFComposer.makePDF(for: docs) {
+            DocumentPrinter.present(url: url, jobName: "Mintfile-Export")
+        }
+    }
+
     private func selectionIndicator(isSelected: Bool) -> some View {
         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
             .font(.system(size: 26))
@@ -326,6 +335,14 @@ struct ContentView: View {
                 .monospacedDigit()
 
             Spacer()
+
+            Button {
+                printSelection()
+            } label: {
+                Label("Drucken", systemImage: "printer")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .disabled(selectedDocs.isEmpty)
 
             Button {
                 exportSelection()

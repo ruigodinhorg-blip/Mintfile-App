@@ -26,6 +26,23 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
+// MARK: - Drucken
+
+enum DocumentPrinter {
+
+    /// Öffnet den iOS-Druckdialog (AirPrint) für eine erzeugte PDF-Datei.
+    @MainActor
+    static func present(url: URL, jobName: String) {
+        let controller = UIPrintInteractionController.shared
+        let info = UIPrintInfo(dictionary: nil)
+        info.outputType = .general
+        info.jobName = jobName
+        controller.printInfo = info
+        controller.printingItems = [url]
+        _ = controller.present(animated: true)
+    }
+}
+
 // MARK: - PDF-Erzeugung
 
 enum DocumentPDFComposer {
