@@ -24,6 +24,10 @@ struct ContentView: View {
     @State private var shareItem: ShareItem?
     @State private var crashStep: String?
     @State private var showAllDue = false
+    // Schnell-Scan: Kamera direkt öffnen, danach minimales Formular.
+    @State private var showingQuickScan = false
+    @State private var scannedPages: [UIImage] = []
+    @State private var showingQuickScanForm = false
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -62,6 +66,9 @@ struct ContentView: View {
                         crashBanner(crashStep)
                     }
                     summaryCard
+                    if DocumentScannerSheet.isSupported {
+                        quickScanButton
+                    }
                     if !dueDocuments.isEmpty {
                         dueSection
                     }
@@ -179,6 +186,21 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingAdd) {
                 DocumentFormView()
+            }
+            .fullScreenCover(isPresented: $showingQuickScan) {
+                DocumentScannerSheet { pages in
+                    scannedPages = pages
+                    if !pages.isEmpty {
+                        // Erst das Entfernen der Scan-Kamera abwarten,
+                        // dann das minimale Formular präsentieren.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                            showingQuickScanForm = true
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showingQuickScanForm) {
+                QuickScanView(pages: scannedPages)
             }
             .sheet(item: $shareItem) { item in
                 ShareSheet(items: [item.url])
@@ -372,6 +394,22 @@ struct ContentView: View {
                 .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Schnell-Scan
+
+    /// Großer, gut erreichbarer Button unter der Übersicht: öffnet direkt
+    /// die Dokumentenscan-Kamera, ohne Umwege über das Anlege-Formular.
+    private var quickScanButton: some View {
+        Button {
+            showingQuickScan = true
+        } label: {
+            Label("Schnell-Scan", systemImage: "doc.viewfinder.fill")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.borderedProminent)
     }
 
     // MARK: - Fälligkeiten
