@@ -312,6 +312,8 @@ struct DocumentFormView: View {
                 created.categoryRef = c
             }
             modelContext.insert(created)
+            // Automatisches Aktenzeichen beim Anlegen vergeben.
+            created.fileNumber = DocumentNumbering.nextNumber(in: modelContext)
             newDoc = created
         }
 

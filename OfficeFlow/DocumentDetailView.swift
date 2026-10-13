@@ -352,6 +352,21 @@ struct DocumentDetailView: View {
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
 
+            if !document.fileNumber.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "number.square")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.tint)
+                        .frame(width: 22)
+                    Text("Aktenzeichen")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(document.fileNumber)
+                        .font(.subheadline.weight(.medium).monospacedDigit())
+                }
+            }
+
             metaRow(icon: "calendar.badge.plus", label: "Erstellt",
                     value: document.createdAt.formatted(date: .abbreviated, time: .shortened))
             metaRow(icon: "pencil.line", label: "Aktualisiert",

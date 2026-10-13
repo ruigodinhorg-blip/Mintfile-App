@@ -127,6 +127,11 @@ final class OfficeDocument {
     /// gesetzt (30 Tage lang), liegt das Dokument im Papierkorb und ist
     /// dort wiederherstellbar; danach wird es endgültig entfernt.
     var deletedAt: Date?
+    /// Aktenzeichen: fortlaufende Nummer im Format JJJJ-NNN (z. B.
+    /// "2026-047"), die beim Anlegen automatisch vergeben wird. Erscheint
+    /// im Detail und in der Liste, ist in der Volltextsuche einbezogen und
+    /// wird mit dem Dokument synchronisiert. Kopien erhalten keins.
+    var fileNumber: String = ""
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
     /// Notiz-Historie: zeitstempelbezogene Kommentare am Dokument
@@ -201,6 +206,25 @@ final class OfficeDocument {
     }
 }
 
+// MARK: - Aktenzeichen
+
+/// Vergibt fortlaufende Aktenzeichen im Format JJJJ-NNN (z. B. "2026-047").
+/// Die Nummer wird aus dem höchsten vergebenen Wert des laufenden Jahres
+/// im Datenbestand abgeleitet und beim Anlegen eines Dokuments gesetzt.
+enum DocumentNumbering {
+    @MainActor
+    static func nextNumber(in context: ModelContext) -> String {
+        let year = Calendar.current.component(.year, from: Date())
+        let prefix = "\(year)-"
+        let all = (try? context.fetch(FetchDescriptor<OfficeDocument>())) ?? []
+        let used = all.compactMap { doc -> Int? in
+            guard doc.fileNumber.hasPrefix(prefix) else { return nil }
+            return Int(doc.fileNumber.dropFirst(prefix.count))
+        }
+        return String(format: "%@%03d", prefix, (used.max() ?? 0) + 1)
+    }
+}
+
 enum RecurringDue {
     /// Legt das nächste Dokument einer wiederkehrenden Pflicht an: gleicher
     /// Titel, Inhalt, Kategorie und Schlagwörter, Fälligkeit um das Intervall
@@ -225,6 +249,8 @@ enum RecurringDue {
         )
         next.recurrenceRaw = document.recurrenceRaw
         next.categoryRef = document.categoryRef
+        // Auch die nächste Wiederholung bekommt ein eigenes Aktenzeichen.
+        next.fileNumber = DocumentNumbering.nextNumber(in: context)
         context.insert(next)
         try? context.save()
         return next

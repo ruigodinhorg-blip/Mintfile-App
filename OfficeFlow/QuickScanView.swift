@@ -173,6 +173,8 @@ struct QuickScanView: View {
         }
 
         modelContext.insert(created)
+        // Automatisches Aktenzeichen beim Anlegen vergeben.
+        created.fileNumber = DocumentNumbering.nextNumber(in: modelContext)
 
         // Gescannte Seiten als Anhänge sichern – die Texterkennung läuft
         // automatisch, sobald der Anhang gespeichert ist.

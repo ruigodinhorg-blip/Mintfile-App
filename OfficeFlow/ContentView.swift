@@ -56,6 +56,8 @@ struct ContentView: View {
                 || doc.title.localizedCaseInsensitiveContains(searchText)
                 || doc.documentContent.localizedCaseInsensitiveContains(searchText)
                 || doc.tags.contains { $0.localizedCaseInsensitiveContains(searchText) }
+                // Auch das Aktenzeichen ist durchsuchbar.
+                || doc.fileNumber.localizedCaseInsensitiveContains(searchText)
                 // Auch der per Texterkennung erfasste Inhalt von Scans und
                 // Foto-Anhängen ist durchsuchbar – so findet man gescannte
                 // Belege über ihren Inhalt.
@@ -836,6 +838,17 @@ struct ContentView: View {
 
     // MARK: - Kompakte Dokumentzeile
 
+    /// Untertitel der Zeile: Aktenzeichen (sofern vorhanden) · Kategorie · Datum.
+    private func rowSubtitle(_ doc: OfficeDocument) -> String {
+        var parts: [String] = []
+        if !doc.fileNumber.isEmpty {
+            parts.append("AZ \(doc.fileNumber)")
+        }
+        parts.append(doc.category.name)
+        parts.append(doc.updatedAt.formatted(date: .numeric, time: .omitted))
+        return parts.joined(separator: " · ")
+    }
+
     /// Schlanke Zeile für die Übersicht: Symbol, Titel, Kategorie · Datum und
     /// Status in einer Zeile – weniger Details, mehr Dokumente im Blick.
     private func compactDocumentRow(_ doc: OfficeDocument) -> some View {
@@ -854,7 +867,8 @@ struct ContentView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text("\(doc.category.name) · \(doc.updatedAt, style: .date)")
+                // Aktenzeichen (sofern vorhanden) · Kategorie · Datum
+                Text(rowSubtitle(doc))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -944,9 +958,13 @@ struct ContentView: View {
              nil, -90)
         ]
 
+        // Fortlaufende Aktenzeichen je Jahr, damit auch die Beispieldokumente
+        // wie angelegte Dokumente nummeriert sind.
+        var numbersPerYear: [Int: Int] = [:]
+
         for (title, content, category, status, tags, due, ageDays) in samples {
             let created = cal.date(byAdding: .day, value: ageDays, to: now) ?? now
-            modelContext.insert(OfficeDocument(
+            let doc = OfficeDocument(
                 title: title,
                 documentContent: content,
                 categoryRaw: category.rawValue,
@@ -955,7 +973,11 @@ struct ContentView: View {
                 dueDate: due,
                 createdAt: created,
                 updatedAt: created
-            ))
+            )
+            let year = cal.component(.year, from: created)
+            numbersPerYear[year, default: 0] += 1
+            doc.fileNumber = String(format: "%d-%03d", year, numbersPerYear[year]!)
+            modelContext.insert(doc)
         }
         try? modelContext.save()
     }
