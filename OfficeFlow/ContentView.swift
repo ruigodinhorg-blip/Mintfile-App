@@ -634,6 +634,15 @@ struct ContentView: View {
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.red.opacity(0.12)))
                     .foregroundStyle(.red)
+                NavigationLink {
+                    DueCalendarView()
+                } label: {
+                    Image(systemName: "calendar")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 28, height: 28)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                }
             }
             .padding(.bottom, 6)
 
