@@ -66,6 +66,30 @@ enum Category: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+// MARK: - Wiederkehrende Fälligkeiten
+
+/// Intervall, in dem eine Pflicht erneut fällig wird (z. B. Miete monatlich,
+/// Versicherungen jährlich). Wird ein solches Dokument genehmigt oder
+/// archiviert, legt die App automatisch das nächste Dokument an.
+enum RecurrenceRule: String, Codable, CaseIterable, Identifiable {
+    case weekly = "Wöchentlich"
+    case monthly = "Monatlich"
+    case yearly = "Jährlich"
+
+    var id: String { rawValue }
+
+    /// Um wie viel die Fälligkeit beim nächsten Eintrag verschoben wird.
+    /// Calendar.date(byAdding:) kümmert sich automatisch um Sonderfälle
+    /// wie Monatsenden (31.1. → 28./29.2.).
+    var shift: (component: Calendar.Component, value: Int) {
+        switch self {
+        case .weekly: return (.day, 7)
+        case .monthly: return (.month, 1)
+        case .yearly: return (.year, 1)
+        }
+    }
+}
+
 @Model
 final class OfficeDocument {
     var title: String = ""
@@ -74,6 +98,9 @@ final class OfficeDocument {
     var statusRaw: String = DocStatus.neu.rawValue
     var tags: [String] = []
     var dueDate: Date?
+    /// Wiederkehrende Fälligkeit: gesetzt, wenn das Dokument nach dem
+    /// Erledigen (Genehmigt/Archiviert) automatisch neu angelegt wird soll.
+    var recurrenceRaw: String?
     var reminderEnabled: Bool = false
     var reminderID: String = UUID().uuidString
     var createdAt: Date = Date(timeIntervalSince1970: 0)
@@ -87,6 +114,11 @@ final class OfficeDocument {
 
     // Der Inverse wird auf DocumentCategory.documents deklariert.
     var categoryRef: DocumentCategory?
+
+    var recurrence: RecurrenceRule? {
+        get { recurrenceRaw.flatMap(RecurrenceRule.init(rawValue:)) }
+        set { recurrenceRaw = newValue?.rawValue }
+    }
 
     var category: DocCategory {
         if let ref = categoryRef { return .custom(ref) }
@@ -119,6 +151,36 @@ final class OfficeDocument {
         self.updatedAt = updatedAt
         self.attachments = []
         self.categoryRef = categoryRef
+    }
+}
+
+enum RecurringDue {
+    /// Legt das nächste Dokument einer wiederkehrenden Pflicht an: gleicher
+    /// Titel, Inhalt, Kategorie und Schlagwörter, Fälligkeit um das Intervall
+    /// der Wiederholung verschoben, Status wieder auf „Neu". Die Wiederholung
+    /// selbst wandert mit, damit die Kette weiterläuft.
+    @MainActor
+    static func createNextDocument(for document: OfficeDocument, in context: ModelContext) -> OfficeDocument? {
+        guard let rule = document.recurrence,
+              let due = document.dueDate,
+              let nextDue = Calendar.current.date(byAdding: rule.shift.component, value: rule.shift.value, to: due)
+        else { return nil }
+
+        let next = OfficeDocument(
+            title: document.title,
+            documentContent: document.documentContent,
+            categoryRaw: document.categoryRaw,
+            statusRaw: DocStatus.neu.rawValue,
+            tags: document.tags,
+            dueDate: nextDue,
+            createdAt: Date(),
+            updatedAt: Date()
+        )
+        next.recurrenceRaw = document.recurrenceRaw
+        next.categoryRef = document.categoryRef
+        context.insert(next)
+        try? context.save()
+        return next
     }
 }
 

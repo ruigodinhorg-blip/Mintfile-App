@@ -24,6 +24,10 @@ struct DocumentDetailView: View {
     @State private var showingPermissionAlert = false
     @State private var expandedOCR: Set<PersistentIdentifier> = []
     @State private var copiedOCR: PersistentIdentifier?
+    // Vorheriger Status: nötig, um Übergänge in den Erledigt-Zustand
+    // (Genehmigt/Archiviert) zu erkennen und daraus die nächste
+    // Wiederholung anzulegen.
+    @State private var lastStatusRaw = ""
 
     var body: some View {
         ScrollView {
@@ -138,19 +142,35 @@ struct DocumentDetailView: View {
         } message: {
             Text("Aktiviere Benachrichtigungen für OfficeFlow in den Systemeinstellungen, um Erinnerungen zu erhalten.")
         }
-        .onAppear { reminderOn = document.reminderEnabled }
+        .onAppear {
+            reminderOn = document.reminderEnabled
+            lastStatusRaw = document.statusRaw
+        }
         .onChange(of: document.dueDate) { _ in
             guard reminderOn else { return }
             Task { await ReminderManager.schedule(for: document) }
         }
         .onChange(of: document.statusRaw) { newValue in
+            let previous = lastStatusRaw.isEmpty ? document.statusRaw : lastStatusRaw
+            lastStatusRaw = newValue
+
             // Beim Erledigen (Genehmigt/Archiviert) wird die Erinnerung entfernt.
-            guard newValue == DocStatus.genehmigt.rawValue || newValue == DocStatus.archiviert.rawValue else { return }
-            guard document.reminderEnabled else { return }
-            document.reminderEnabled = false
-            reminderOn = false
-            try? modelContext.save()
-            Task { await ReminderManager.cancel(for: document) }
+            if newValue == DocStatus.genehmigt.rawValue || newValue == DocStatus.archiviert.rawValue {
+                guard document.reminderEnabled else { return }
+                document.reminderEnabled = false
+                reminderOn = false
+                try? modelContext.save()
+                Task { await ReminderManager.cancel(for: document) }
+            }
+
+            // Wiederkehrende Fälligkeit: Wird das Dokument erledigt, legt
+            // die App automatisch das nächste Dokument mit verschobener
+            // Fälligkeit an, damit die Pflicht nicht vergessen wird.
+            let finished = newValue == DocStatus.genehmigt.rawValue || newValue == DocStatus.archiviert.rawValue
+            let wasFinished = previous == DocStatus.genehmigt.rawValue || previous == DocStatus.archiviert.rawValue
+            if finished && !wasFinished && document.recurrence != nil && document.dueDate != nil {
+                RecurringDue.createNextDocument(for: document, in: modelContext)
+            }
         }
     }
 

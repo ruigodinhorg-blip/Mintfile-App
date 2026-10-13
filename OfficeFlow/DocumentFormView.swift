@@ -22,6 +22,8 @@ struct DocumentFormView: View {
     @State private var status: DocStatus = .neu
     @State private var hasDueDate = false
     @State private var dueDate = Date().addingTimeInterval(7 * 86400)
+    // Wiederkehrende Fälligkeit: wöchentlich, monatlich oder jährlich.
+    @State private var recurrence: RecurrenceRule? = nil
     @State private var tagsText = ""
     @State private var pendingScans: [UIImage] = []
     @State private var showingScanner = false
@@ -79,11 +81,24 @@ struct DocumentFormView: View {
                     }
                 }
 
-                Section("Fälligkeit") {
+                Section {
                     Toggle("Dokument hat Fälligkeit", isOn: $hasDueDate.animation())
                     if hasDueDate {
                         DatePicker("Fällig am", selection: $dueDate, displayedComponents: .date)
+
+                        Picker("Wiederholt", selection: $recurrence) {
+                            Text("Keine").tag(RecurrenceRule?.none)
+                            ForEach(RecurrenceRule.allCases) { rule in
+                                Text(rule.rawValue).tag(RecurrenceRule?.some(rule))
+                            }
+                        }
                     }
+                } header: {
+                    Text("Fälligkeit")
+                } footer: {
+                    Text(hasDueDate
+                         ? "Wiederholung gesetzt: Wird das Dokument auf Genehmigt oder Archiviert gestellt, legt die App das nächste Dokument automatisch mit verschobener Fälligkeit an."
+                         : "Zeigt in der Fälligkeiten-Übersicht an, wann etwas zu erledigen ist.")
                 }
 
                 Section("Inhalt") {
@@ -199,6 +214,7 @@ struct DocumentFormView: View {
             hasDueDate = true
             dueDate = due
         }
+        recurrence = doc.recurrence
         refreshSuggestions()
     }
 
@@ -270,6 +286,7 @@ struct DocumentFormView: View {
             doc.statusRaw = status.rawValue
             doc.tags = tags
             doc.dueDate = hasDueDate ? dueDate : nil
+            doc.recurrence = hasDueDate ? recurrence : nil
             doc.updatedAt = Date()
         }
 
@@ -287,6 +304,7 @@ struct DocumentFormView: View {
                 createdAt: Date(),
                 updatedAt: Date()
             )
+            created.recurrence = hasDueDate ? recurrence : nil
             switch category {
             case .builtIn(let c):
                 created.categoryRaw = c.rawValue
