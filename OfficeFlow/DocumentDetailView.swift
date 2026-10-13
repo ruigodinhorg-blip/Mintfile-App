@@ -33,6 +33,8 @@ struct DocumentDetailView: View {
     // (Genehmigt/Archiviert) zu erkennen und daraus die nächste
     // Wiederholung anzulegen.
     @State private var lastStatusRaw = ""
+    // Duplizieren: Nach dem Anlegen der Kopie wird sie direkt geöffnet.
+    @State private var duplicatedDocument: OfficeDocument?
 
     var body: some View {
         ScrollView {
@@ -90,6 +92,11 @@ struct DocumentDetailView: View {
                     } label: {
                         Label("Dokument scannen", systemImage: "doc.viewfinder")
                     }
+                    Button {
+                        duplicatedDocument = DocumentDuplicator.duplicate(document, in: modelContext)
+                    } label: {
+                        Label("Duplizieren", systemImage: "doc.on.doc")
+                    }
                     Button(role: .destructive) {
                         showingDeleteConfirm = true
                     } label: {
@@ -110,6 +117,9 @@ struct DocumentDetailView: View {
         }
         .sheet(item: $shareItem) { item in
             ShareSheet(items: [item.url])
+        }
+        .navigationDestination(item: $duplicatedDocument) { copy in
+            DocumentDetailView(document: copy)
         }
         .fullScreenCover(isPresented: $showingViewer) {
             AttachmentViewerView(attachments: document.attachmentList, startIndex: viewerIndex)

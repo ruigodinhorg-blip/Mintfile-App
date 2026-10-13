@@ -39,6 +39,8 @@ struct ContentView: View {
     @State private var showingQuickScan = false
     @State private var scannedPages: [UIImage] = []
     @State private var showingQuickScanForm = false
+    // Duplizieren: Nach dem Anlegen der Kopie wird sie direkt geöffnet.
+    @State private var duplicatedDocument: OfficeDocument?
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -110,7 +112,9 @@ struct ContentView: View {
                                         compactDocumentRow(doc)
                                     }
                                     .buttonStyle(.plain)
-                                    .contextMenu { favoriteContextMenuItem(doc) }
+                                    .contextMenu { favoriteContextMenuItem(doc)
+                                        duplicateContextMenuItem(doc)
+                                    }
                                 }
                                 if doc != filteredDocuments.last {
                                     Divider().padding(.leading, 54)
@@ -246,6 +250,9 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingSecurity) {
                 SecuritySettingsView()
+            }
+            .navigationDestination(item: $duplicatedDocument) { copy in
+                DocumentDetailView(document: copy)
             }
             .onAppear {
                 seedIfNeeded()
@@ -565,6 +572,15 @@ struct ContentView: View {
         } label: {
             Label(doc.isFavorite ? "Favorit entfernen" : "Als Favorit markieren",
                   systemImage: doc.isFavorite ? "star.slash" : "star")
+        }
+    }
+
+    /// Kontextmenü-Eintrag der Dokumentliste: Kopie anlegen und direkt öffnen.
+    private func duplicateContextMenuItem(_ doc: OfficeDocument) -> some View {
+        Button {
+            duplicatedDocument = DocumentDuplicator.duplicate(doc, in: modelContext)
+        } label: {
+            Label("Duplizieren", systemImage: "doc.on.doc")
         }
     }
 

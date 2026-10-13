@@ -206,6 +206,46 @@ enum RecurringDue {
     }
 }
 
+// MARK: - Dokument duplizieren
+
+/// Legt eine 1:1-Kopie eines Dokuments an: Titel mit Zusatz "(Kopie)",
+/// Kategorie, Schlagwörter, Inhalt, Fälligkeit und alle Anhänge in der
+/// vorhandenen Seitenfolge. Die Kopie wird gespeichert und direkt geöffnet.
+enum DocumentDuplicator {
+    @MainActor
+    static func duplicate(_ document: OfficeDocument, in context: ModelContext) -> OfficeDocument {
+        let copy = OfficeDocument(
+            title: "\(document.title) (Kopie)",
+            documentContent: document.documentContent,
+            categoryRaw: document.categoryRaw,
+            statusRaw: document.statusRaw,
+            tags: document.tags,
+            dueDate: document.dueDate,
+            createdAt: Date(),
+            updatedAt: Date(),
+            categoryRef: document.categoryRef
+        )
+        copy.recurrenceRaw = document.recurrenceRaw
+        context.insert(copy)
+
+        // Anhänge inklusive erkanntem Text und Seitenreihenfolge übernehmen.
+        for attachment in document.attachmentList {
+            let attachmentCopy = DocumentAttachment(
+                imageData: attachment.imageData,
+                createdAt: Date(),
+                document: copy,
+                pdfData: attachment.pdfData
+            )
+            attachmentCopy.ocrText = attachment.ocrText
+            attachmentCopy.orderIndex = attachment.orderIndex
+            context.insert(attachmentCopy)
+        }
+
+        try? context.save()
+        return copy
+    }
+}
+
 // MARK: - Papierkorb
 
 /// Gelöschte Dokumente wandern für 30 Tage in den Papierkorb und bleiben
