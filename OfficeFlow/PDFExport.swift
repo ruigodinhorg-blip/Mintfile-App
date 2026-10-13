@@ -150,44 +150,111 @@ enum DocumentPDFComposer {
 
                 // Inhalt (mit Seitenumbruch)
                 let content = doc.documentContent.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !content.isEmpty else { continue }
+                // Notiz-Historie: Kommentare chronologisch (älteste zuerst)
+                // unter dem Inhalt.
+                let comments = doc.commentList.reversed()
 
-                let paragraph = NSMutableParagraphStyle()
-                paragraph.lineSpacing = 4
-                let body = NSAttributedString(
-                    string: content,
-                    attributes: [
-                        .font: UIFont.systemFont(ofSize: 12),
-                        .foregroundColor: UIColor.darkGray,
-                        .paragraphStyle: paragraph
-                    ])
+                guard !content.isEmpty || !comments.isEmpty else { continue }
 
-                let framesetter = CTFramesetterCreateWithAttributedString(body as CFAttributedString)
-                var location = 0
-                while location < body.length {
-                    if location > 0 {
+                if !content.isEmpty {
+                    let paragraph = NSMutableParagraphStyle()
+                    paragraph.lineSpacing = 4
+                    let body = NSAttributedString(
+                        string: content,
+                        attributes: [
+                            .font: UIFont.systemFont(ofSize: 12),
+                            .foregroundColor: UIColor.darkGray,
+                            .paragraphStyle: paragraph
+                        ])
+
+                    let framesetter = CTFramesetterCreateWithAttributedString(body as CFAttributedString)
+                    var location = 0
+                    while location < body.length {
+                        if location > 0 {
+                            beginPage()
+                            y = margin
+                        }
+                        let textRect = CGRect(x: margin,
+                                              y: y,
+                                              width: pageRect.width - 2 * margin,
+                                              height: pageRect.height - margin - y)
+                        guard textRect.height > 20 else { break }
+                        let path = CGPath(rect: textRect, transform: nil)
+                        let frame = CTFramesetterCreateFrame(
+                            framesetter,
+                            CFRange(location: location, length: 0),
+                            path,
+                            nil)
+                        cg.saveGState()
+                        cg.textMatrix = .identity
+                        CTFrameDraw(frame, cg)
+                        cg.restoreGState()
+
+                        let visible = CTFrameGetVisibleStringRange(frame)
+                        if visible.length == 0 { break }
+                        location = visible.location + visible.length
+                    }
+                }
+
+                // Kommentare unter dem Inhalt: Überschrift, Trennlinie und
+                // pro Kommentar Datum und Text. Ohne Kommentare bleibt der
+                // Export unverändert.
+                if !comments.isEmpty {
+                    y += 18
+                    if y > pageRect.height - margin - 70 {
                         beginPage()
                         y = margin
                     }
-                    let textRect = CGRect(x: margin,
-                                          y: y,
-                                          width: pageRect.width - 2 * margin,
-                                          height: pageRect.height - margin - y)
-                    guard textRect.height > 20 else { break }
-                    let path = CGPath(rect: textRect, transform: nil)
-                    let frame = CTFramesetterCreateFrame(
-                        framesetter,
-                        CFRange(location: location, length: 0),
-                        path,
-                        nil)
-                    cg.saveGState()
-                    cg.textMatrix = .identity
-                    CTFrameDraw(frame, cg)
-                    cg.restoreGState()
 
-                    let visible = CTFrameGetVisibleStringRange(frame)
-                    if visible.length == 0 { break }
-                    location = visible.location + visible.length
+                    y += drawWrapped("Kommentare",
+                                     font: .boldSystemFont(ofSize: 14),
+                                     color: .black,
+                                     y: y)
+                    y += 6
+
+                    cg.setStrokeColor(UIColor(white: 0.8, alpha: 1).cgColor)
+                    cg.setLineWidth(0.8)
+                    cg.move(to: CGPoint(x: margin, y: y))
+                    cg.addLine(to: CGPoint(x: pageRect.width - margin, y: y))
+                    cg.strokePath()
+                    y += 14
+
+                    let dateFont = UIFont.systemFont(ofSize: 9)
+                    let textFont = UIFont.systemFont(ofSize: 11)
+
+                    for comment in comments {
+                        let text = comment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !text.isEmpty else { continue }
+
+                        // Platzbedarf für Datum + Text berechnen; passt er
+                        // nicht mehr auf die Seite, beginnt eine neue Seite.
+                        let commentAttr = NSAttributedString(
+                            string: text,
+                            attributes: [.font: textFont, .foregroundColor: UIColor.darkGray])
+                        let commentBounds = commentAttr.boundingRect(
+                            with: CGSize(width: pageRect.width - 2 * margin,
+                                         height: .greatestFiniteMagnitude),
+                            options: [.usesLineFragmentOrigin, .usesFontLeading],
+                            context: nil)
+                        let needed = 14 + ceil(commentBounds.height) + 12
+
+                        if y + needed > pageRect.height - margin {
+                            beginPage()
+                            y = margin
+                        }
+
+                        let dateAttr = NSAttributedString(
+                            string: comment.createdAt.formatted(date: .long, time: .shortened),
+                            attributes: [.font: dateFont, .foregroundColor: UIColor.gray])
+                        dateAttr.draw(at: CGPoint(x: margin, y: y))
+                        y += 14
+
+                        y += drawWrapped(text,
+                                         font: textFont,
+                                         color: .darkGray,
+                                         y: y)
+                        y += 12
+                    }
                 }
             }
         }
