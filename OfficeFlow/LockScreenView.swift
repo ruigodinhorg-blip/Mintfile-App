@@ -150,7 +150,12 @@ struct LockScreenView: View {
 /// Kleine Einstellungsseite zum Aktivieren und Deaktivieren der App-Sperre.
 struct SecuritySettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    // Aktueller Dokumentenbestand: nötig, um die wöchentliche
+    // Zusammenfassung direkt beim Umschalten neu zu planen.
+    var documents: [OfficeDocument] = []
     @State private var lockEnabled = AppLockManager.isEnabled
+    // Wöchentliche Fälligkeits-Zusammenfassung (Montags-Benachrichtigung).
+    @State private var weeklySummaryEnabled = WeeklyDueSummaryManager.isEnabled
 
     var body: some View {
         NavigationStack {
@@ -164,6 +169,12 @@ struct SecuritySettingsView: View {
                         Text("Ohne Sperre hat jeder mit Zugriff auf dein Gerät Zugriff auf deine Dokumente.")
                     }
                 }
+
+                Section {
+                    Toggle("Wöchentliche Zusammenfassung", isOn: $weeklySummaryEnabled)
+                } footer: {
+                    Text("Jeden Montagmorgen erhältst du eine Benachrichtigung, wie viele Dokumente diese Woche fällig sind – mit Hinweis auf die nächste Fälligkeit.")
+                }
             }
             .navigationTitle("Sicherheit")
             .navigationBarTitleDisplayMode(.inline)
@@ -174,6 +185,15 @@ struct SecuritySettingsView: View {
             }
             .onChange(of: lockEnabled) { _, newValue in
                 AppLockManager.setEnabled(newValue)
+            }
+            .onChange(of: weeklySummaryEnabled) { _, newValue in
+                WeeklyDueSummaryManager.setEnabled(newValue)
+                Task {
+                    if newValue {
+                        _ = await ReminderManager.requestAuthorization()
+                    }
+                    await WeeklyDueSummaryManager.refresh(documents: documents)
+                }
             }
         }
     }

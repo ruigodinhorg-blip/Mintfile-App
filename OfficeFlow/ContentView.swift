@@ -319,7 +319,7 @@ struct ContentView: View {
                 ShareSheet(items: [item.url])
             }
             .sheet(isPresented: $showingSecurity) {
-                SecuritySettingsView()
+                SecuritySettingsView(documents: documents)
             }
             .onChange(of: sortOrder) { _, newValue in
                 // Gewählte Sortierung merken, damit sie bis zum
@@ -364,6 +364,11 @@ struct ContentView: View {
                     // Beim Verlassen der App den Widget-Schnappschuss
                     // aktualisieren, damit das Widget aktuelle Daten zeigt.
                     DueWidgetSnapshot.refresh(documents: documents)
+                    // Wöchentliche Fälligkeits-Zusammenfassung neu planen,
+                    // damit die Zahl beim nächsten Montag aktuell ist.
+                    Task {
+                        await WeeklyDueSummaryManager.refresh(documents: documents)
+                    }
                 }
             }
             .task {
@@ -373,6 +378,8 @@ struct ContentView: View {
                 await ReminderManager.syncAll(documents)
                 // Schnappschuss für das Startbildschirm-Widget aktualisieren.
                 DueWidgetSnapshot.refresh(documents: documents)
+                // Wöchentliche Fälligkeits-Zusammenfassung neu planen.
+                await WeeklyDueSummaryManager.refresh(documents: documents)
             }
         }
     }
