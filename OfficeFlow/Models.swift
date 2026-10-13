@@ -117,7 +117,12 @@ final class OfficeDocument {
     @Relationship(deleteRule: .cascade, inverse: \DocumentAttachment.document)
     var attachments: [DocumentAttachment]? = []
 
-    var attachmentList: [DocumentAttachment] { attachments ?? [] }
+    var attachmentList: [DocumentAttachment] {
+        (attachments ?? []).sorted {
+            if $0.orderIndex != $1.orderIndex { return $0.orderIndex < $1.orderIndex }
+            return $0.createdAt < $1.createdAt
+        }
+    }
 
     // Der Inverse wird auf DocumentCategory.documents deklariert.
     var categoryRef: DocumentCategory?
@@ -262,6 +267,10 @@ final class DocumentAttachment {
     /// Wird beim Anlegen des Anhangs ermittelt und macht gescannte Belege
     /// über die Volltextsuche auffindbar.
     var ocrText: String = ""
+    /// Position in der Seitenfolge des Dokuments. Bestimmt die Reihenfolge
+    /// in der Thumbnail-Galerie, im Vollbild-Viewer und im zusammenge-
+    /// führten Anhang-PDF und wird mit dem Dokument synchronisiert.
+    var orderIndex: Int = 0
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var document: OfficeDocument?
 
@@ -312,6 +321,8 @@ enum AttachmentStore {
     @MainActor
     static func storeAttachment(_ data: Data, for document: OfficeDocument?, in context: ModelContext) {
         let attachment = DocumentAttachment(imageData: data, document: document)
+        // Neuer Anhang kommt ans Ende der Seitenfolge.
+        attachment.orderIndex = document?.attachmentList.count ?? 0
         context.insert(attachment)
         try? context.save()
 
@@ -324,6 +335,26 @@ enum AttachmentStore {
             }
             try? context.save()
         }
+    }
+
+    /// Verschiebt einen Anhang an eine neue Position in der Seitenfolge:
+    /// Alle Anhänge des Dokuments werden fortlaufend neu nummeriert.
+    /// Die Ordnung gilt für Galerie, Vollbild-Viewer und PDF-Export und
+    /// wird über SwiftData mit dem Dokument synchronisiert.
+    @MainActor
+    static func moveAttachment(_ attachment: DocumentAttachment, to targetIndex: Int, in document: OfficeDocument, context: ModelContext) {
+        var list = document.attachmentList
+        guard let currentIndex = list.firstIndex(where: { $0.persistentModelID == attachment.persistentModelID }),
+              currentIndex != targetIndex else { return }
+
+        list.remove(at: currentIndex)
+        list.insert(attachment, at: min(targetIndex, list.count))
+
+        for (index, item) in list.enumerated() {
+            item.orderIndex = index
+        }
+        document.updatedAt = Date()
+        try? context.save()
     }
 }
 

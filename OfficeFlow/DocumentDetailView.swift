@@ -6,6 +6,7 @@
 import SwiftUI
 import SwiftData
 import PhotosUI
+import UniformTypeIdentifiers
 
 struct DocumentDetailView: View {
     @Environment(\.modelContext) private var modelContext
@@ -25,6 +26,9 @@ struct DocumentDetailView: View {
     @State private var showingPermissionAlert = false
     @State private var expandedOCR: Set<PersistentIdentifier> = []
     @State private var copiedOCR: PersistentIdentifier?
+    // Ordnern der Thumbnail-Galerie: Während der Bearbeiten-Umschalter aktiv
+    // ist, lassen sich Anhänge per Ziehen neu anordnen.
+    @State private var isArrangingAttachments = false
     // Vorheriger Status: nötig, um Übergänge in den Erledigt-Zustand
     // (Genehmigt/Archiviert) zu erkennen und daraus die nächste
     // Wiederholung anzulegen.
@@ -387,6 +391,15 @@ struct DocumentDetailView: View {
                             .foregroundStyle(.tint)
                     }
                 }
+                if document.attachmentList.count > 1 {
+                    Button {
+                        withAnimation(.snappy) { isArrangingAttachments.toggle() }
+                    } label: {
+                        Label("Ordnern", systemImage: isArrangingAttachments ? "checkmark" : "arrow.up.arrow.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isArrangingAttachments ? Color.green : Color.accentColor)
+                    }
+                }
             }
 
             if document.attachmentList.isEmpty {
@@ -431,6 +444,13 @@ struct DocumentDetailView: View {
                     }
                 }
 
+                if isArrangingAttachments {
+                    Label("Seiten ziehen, um die Reihenfolge zu ändern – sie gilt für den Betrachter und das PDF.",
+                          systemImage: "hand.draw")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 ocrSection
             }
         }
@@ -448,6 +468,15 @@ struct DocumentDetailView: View {
             let raw = page.jpegData(compressionQuality: 0.9) ?? Data()
             let data = AttachmentStore.processedData(from: raw, maxDimension: 2000)
             AttachmentStore.storeAttachment(data, for: document, in: modelContext)
+        }
+    }
+
+    /// Anhänge neu anordnen: Das gezogene Thumbnail wird an die Position
+    /// des Zielfelds verschoben. Die neue Ordnung gilt für Vollbild-Viewer
+    /// und zusammengeführtes PDF und wird mit dem Dokument gespeichert.
+    private func moveAttachment(_ attachment: DocumentAttachment, to targetIndex: Int) {
+        withAnimation(.snappy) {
+            AttachmentStore.moveAttachment(attachment, to: targetIndex, in: document, context: modelContext)
         }
     }
 
@@ -580,9 +609,38 @@ struct DocumentDetailView: View {
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
+        .overlay(alignment: .topTrailing) {
+            if isArrangingAttachments {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(4)
+                    .background(Circle().fill(Color.accentColor))
+                    .padding(4)
+            }
+        }
         .onTapGesture {
             viewerIndex = index
             showingViewer = true
+        }
+        .onDrag {
+            // Nur im Ordnern-Modus wird gezogen: Quelle ist die
+            // Position des Thumbnails zum Zeitpunkt des Zugriffs.
+            isArrangingAttachments
+                ? NSItemProvider(object: NSString(string: String(index)))
+                : NSItemProvider()
+        }
+        .onDrop(of: [UTType.text], isTargeted: nil) { providers in
+            guard isArrangingAttachments, let provider = providers.first else { return false }
+            provider.loadObject(ofClass: NSString.self) { object, _ in
+                guard let string = object as? String,
+                      let sourceIndex = Int(string),
+                      document.attachmentList.indices.contains(sourceIndex) else { return }
+                Task { @MainActor in
+                    moveAttachment(document.attachmentList[sourceIndex], to: index)
+                }
+            }
+            return true
         }
         .contextMenu {
             Button(role: .destructive) {

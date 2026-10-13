@@ -483,7 +483,9 @@ struct AutoFilingView: View {
                                                      sentAt: mailDate,
                                                      subject: subject,
                                                      body: finalContent) {
-            modelContext.insert(DocumentAttachment(document: doc, pdfData: pdfData))
+            let mailAttachment = DocumentAttachment(document: doc, pdfData: pdfData)
+            mailAttachment.orderIndex = doc.attachmentList.count
+            modelContext.insert(mailAttachment)
         }
 
         try? modelContext.save()
