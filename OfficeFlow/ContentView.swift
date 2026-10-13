@@ -41,6 +41,8 @@ struct ContentView: View {
     @State private var showingQuickScanForm = false
     // Duplizieren: Nach dem Anlegen der Kopie wird sie direkt geöffnet.
     @State private var duplicatedDocument: OfficeDocument?
+    // Sortierung der Dokumentliste: bleibt bis zum App-Neustart erhalten.
+    @State private var sortOrder = DocumentSortOrder.stored
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -48,7 +50,7 @@ struct ContentView: View {
     }
 
     private var filteredDocuments: [OfficeDocument] {
-        documents.filter { doc in
+        let matches = documents.filter { doc in
             let matchesSearch = searchText.isEmpty
                 || doc.title.localizedCaseInsensitiveContains(searchText)
                 || doc.documentContent.localizedCaseInsensitiveContains(searchText)
@@ -61,6 +63,7 @@ struct ContentView: View {
             let matchesStatus = selectedStatus == nil || doc.status == selectedStatus
             return matchesSearch && matchesCategory && matchesStatus
         }
+        return sortOrder.sort(matches)
     }
 
     private var dueSoonCount: Int {
@@ -192,6 +195,17 @@ struct ContentView: View {
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Sortierung", selection: $sortOrder) {
+                            ForEach(DocumentSortOrder.allCases) { order in
+                                Label(order.label, systemImage: order.icon)
+                                    .tag(order)
+                            }
+                        }
+                    } label: {
+                        Label("Sortieren", systemImage: "arrow.up.arrow.down")
+                    }
+
                     Button {
                         showingSecurity = true
                     } label: {
@@ -250,6 +264,11 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingSecurity) {
                 SecuritySettingsView()
+            }
+            .onChange(of: sortOrder) { _, newValue in
+                // Gewählte Sortierung merken, damit sie bis zum
+                // App-Neustart erhalten bleibt.
+                DocumentSortOrder.save(newValue)
             }
             .navigationDestination(item: $duplicatedDocument) { copy in
                 DocumentDetailView(document: copy)
@@ -896,6 +915,62 @@ struct ContentView: View {
 }
 
 
+
+// MARK: - Sortierung
+
+/// Wählbare Reihenfolge der Dokumentliste. Die Auswahl bleibt bis zum
+/// App-Neustart erhalten und gilt für die Liste wie für die Auswahl-Ansicht.
+enum DocumentSortOrder: String, CaseIterable, Identifiable {
+    case newest = "Neueste zuerst"
+    case oldest = "Älteste zuerst"
+    case titleAZ = "Titel A–Z"
+    case dueDate = "Fälligkeit"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .newest: "Neueste zuerst"
+        case .oldest: "Älteste zuerst"
+        case .titleAZ: "Titel A–Z"
+        case .dueDate: "Fälligkeit"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .newest: "arrow.down"
+        case .oldest: "arrow.up"
+        case .titleAZ: "textformat.abc"
+        case .dueDate: "calendar"
+        }
+    }
+
+    private static let storageKey = "officeflow.sortOrder"
+
+    /// Zuletzt gewählte Sortierung – beim App-Start wiederhergestellt.
+    static var stored: DocumentSortOrder {
+        DocumentSortOrder(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .newest
+    }
+
+    static func save(_ order: DocumentSortOrder) {
+        UserDefaults.standard.set(order.rawValue, forKey: storageKey)
+    }
+
+    /// Ordnet die übergebene (bereits gefilterte) Dokumentliste neu.
+    func sort(_ docs: [OfficeDocument]) -> [OfficeDocument] {
+        switch self {
+        case .newest:
+            docs.sorted { $0.updatedAt > $1.updatedAt }
+        case .oldest:
+            docs.sorted { $0.updatedAt < $1.updatedAt }
+        case .titleAZ:
+            docs.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case .dueDate:
+            docs.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+        }
+    }
+}
 
 // MARK: - Notmodus
 
