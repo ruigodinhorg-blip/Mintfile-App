@@ -245,6 +245,14 @@ struct ContentView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
+                        if let url = AppDescriptionPDF.makePDF() {
+                            shareItem = ShareItem(url: url)
+                        }
+                    } label: {
+                        Label("App-Beschreibung als PDF", systemImage: "info.circle")
+                    }
+
+                    Button {
                         makeBackup()
                     } label: {
                         Label("Backup als ZIP", systemImage: "archivebox.fill")
