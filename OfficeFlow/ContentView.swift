@@ -26,6 +26,7 @@ struct ContentView: View {
     @State private var searchText = ""
     @State private var selectedCategory: DocCategory?
     @State private var selectedStatus: DocStatus?
+    @State private var selectedTag: String?
     @State private var showingAdd = false
     @State private var showingCategories = false
     @State private var isSelectionMode = false
@@ -61,9 +62,21 @@ struct ContentView: View {
                 || doc.attachmentList.contains { $0.ocrText.localizedCaseInsensitiveContains(searchText) }
             let matchesCategory = selectedCategory == nil || doc.category == selectedCategory
             let matchesStatus = selectedStatus == nil || doc.status == selectedStatus
-            return matchesSearch && matchesCategory && matchesStatus
+            let matchesTag = selectedTag == nil || doc.tags.contains { $0.caseInsensitiveCompare(selectedTag!) == .orderedSame }
+            return matchesSearch && matchesCategory && matchesStatus && matchesTag
         }
         return sortOrder.sort(matches)
+    }
+
+    /// Alle Schlagwörter, die im Datenbestand vorkommen – alphabetisch und
+    /// ohne Dubletten, als Grundlage der Filterchips.
+    private var availableTags: [String] {
+        let tags = documents.flatMap { $0.tags }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return Array(Set(tags)).sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
     }
 
     private var dueSoonCount: Int {
@@ -753,6 +766,17 @@ struct ContentView: View {
                 ForEach(allCategories, id: \.self) { c in
                     categoryChip(c)
                 }
+
+                if !availableTags.isEmpty {
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(width: 1, height: 18)
+                        .padding(.horizontal, 2)
+
+                    ForEach(availableTags, id: \.self) { tag in
+                        tagChip(tag)
+                    }
+                }
             }
         }
     }
@@ -785,6 +809,25 @@ struct ContentView: View {
                 .padding(.vertical, 7)
                 .background(
                     Capsule().fill(isSelected ? category.color : Color(.secondarySystemGroupedBackground))
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Chip eines Schlagworts in der Filterleiste: ein Tipp wählt es aus,
+    /// ein weiterer hebt die Auswahl wieder auf.
+    private func tagChip(_ tag: String) -> some View {
+        let isSelected = selectedTag?.caseInsensitiveCompare(tag) == .orderedSame
+        return Button {
+            withAnimation(.snappy) { selectedTag = isSelected ? nil : tag }
+        } label: {
+            Label(tag, systemImage: "tag")
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule().fill(isSelected ? Color.accentColor : Color(.secondarySystemGroupedBackground))
                 )
                 .foregroundStyle(isSelected ? .white : .primary)
         }
