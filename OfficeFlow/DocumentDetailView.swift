@@ -22,6 +22,8 @@ struct DocumentDetailView: View {
     @State private var shareItem: ShareItem?
     @State private var reminderOn = false
     @State private var showingPermissionAlert = false
+    @State private var expandedOCR: Set<PersistentIdentifier> = []
+    @State private var copiedOCR: PersistentIdentifier?
 
     var body: some View {
         ScrollView {
@@ -388,6 +390,8 @@ struct DocumentDetailView: View {
                         attachmentThumbnail(attachment, index: index)
                     }
                 }
+
+                ocrSection
             }
         }
         .padding(16)
@@ -405,6 +409,87 @@ struct DocumentDetailView: View {
             let data = AttachmentStore.processedData(from: raw, maxDimension: 2000)
             AttachmentStore.storeAttachment(data, for: document, in: modelContext)
         }
+    }
+
+    // MARK: - Erkannter Text (Texterkennung)
+
+    private var ocrSection: some View {
+        let withText = Array(document.attachmentList.enumerated())
+            .filter { !$0.element.ocrText.isEmpty }
+        return Group {
+            if !withText.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Erkannter Text", systemImage: "text.viewfinder")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .textCase(.uppercase)
+
+                    ForEach(withText, id: \.element.persistentModelID) { index, attachment in
+                        ocrRow(attachment, attachmentNumber: index + 1)
+                    }
+                }
+            }
+        }
+    }
+
+    private func ocrRow(_ attachment: DocumentAttachment, attachmentNumber: Int) -> some View {
+        let id = attachment.persistentModelID
+        let isExpanded = expandedOCR.contains(id)
+        let isCopied = copiedOCR == id
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.snappy) {
+                    if isExpanded {
+                        expandedOCR.remove(id)
+                    } else {
+                        expandedOCR.insert(id)
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text.viewfinder")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tint)
+                    Text("Anhang \(attachmentNumber)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                Text(attachment.ocrText)
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+
+                Button {
+                    UIPasteboard.general.string = attachment.ocrText
+                    copiedOCR = id
+                    Task {
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        guard copiedOCR == id else { return }
+                        copiedOCR = nil
+                    }
+                } label: {
+                    Label(isCopied ? "Kopiert" : "Kopieren",
+                          systemImage: isCopied ? "checkmark" : "doc.on.doc")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color(.tertiarySystemGroupedBackground))
+        )
     }
 
     private func attachmentThumbnail(_ attachment: DocumentAttachment, index: Int) -> some View {
