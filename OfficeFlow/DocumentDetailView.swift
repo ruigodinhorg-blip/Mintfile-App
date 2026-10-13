@@ -45,6 +45,8 @@ struct DocumentDetailView: View {
     @State private var editingComment: DocumentComment?
     // Physischer Ablageort: freier Text, beim Bestätigen gespeichert.
     @State private var storageLocationText = ""
+    // Verknüpfte Dokumente: Auswahlliste zum Verknüpfen.
+    @State private var showingLinkPicker = false
 
     var body: some View {
         ScrollView {
@@ -54,6 +56,7 @@ struct DocumentDetailView: View {
                 if !document.documentContent.isEmpty {
                     contentCard
                 }
+                linksCard
                 commentsCard
                 attachmentsCard
             }
@@ -104,6 +107,11 @@ struct DocumentDetailView: View {
                         Label("Dokument scannen", systemImage: "doc.viewfinder")
                     }
                     Button {
+                        showingLinkPicker = true
+                    } label: {
+                        Label("Verknüpfen", systemImage: "link")
+                    }
+                    Button {
                         duplicatedDocument = DocumentDuplicator.duplicate(document, in: modelContext)
                     } label: {
                         Label("Duplizieren", systemImage: "doc.on.doc")
@@ -120,6 +128,9 @@ struct DocumentDetailView: View {
         }
         .sheet(isPresented: $showingEdit) {
             DocumentFormView(document: document)
+        }
+        .sheet(isPresented: $showingLinkPicker) {
+            LinkDocumentPicker(document: document)
         }
         .sheet(isPresented: $showingScanner) {
             DocumentScannerSheet { pages in
@@ -838,6 +849,107 @@ struct DocumentDetailView: View {
         }
     }
 
+    // MARK: - Verknüpfte Dokumente
+
+    /// Karte mit den verknüpften Dokumenten: antippbare Liste mit Titel
+    /// und Aktenzeichen, Antippen springt zum verknüpften Dokument, das
+    /// Lösen der Verknüpfung erfolgt über das Kontextmenü.
+    private var linksCard: some View {
+        let linked = DocumentLinking.linkedDocuments(of: document, in: allDocuments)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Verknüpfungen")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                if !linked.isEmpty {
+                    Text("\(linked.count)")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                        .foregroundStyle(.tint)
+                }
+                Spacer()
+                Button {
+                    showingLinkPicker = true
+                } label: {
+                    Label("Verknüpfen", systemImage: "link")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.tint)
+                }
+            }
+
+            if linked.isEmpty {
+                Text("Noch keine Verknüpfungen. Verknüpfe zusammengehörige Dokumente – z. B. Rechnung und Vertrag.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(linked) { linkedDoc in
+                        linkedRow(linkedDoc)
+                        if linkedDoc != linked.last {
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    /// Zeile eines verknüpften Dokuments: Symbol, Titel und Aktenzeichen.
+    /// Antippen springt zum Dokument, das Kontextmenü löst die Verknüpfung.
+    private func linkedRow(_ linkedDoc: OfficeDocument) -> some View {
+        NavigationLink(value: linkedDoc) {
+            HStack(spacing: 12) {
+                Image(systemName: linkedDoc.category.icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(linkedDoc.category.color)
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(linkedDoc.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if !linkedDoc.fileNumber.isEmpty {
+                        Text("AZ \(linkedDoc.fileNumber)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive) {
+                withAnimation(.snappy) {
+                    DocumentLinking.unlink(document, from: linkedDoc, in: modelContext)
+                }
+            } label: {
+                Label("Verknüpfung lösen", systemImage: "link.slash")
+            }
+        }
+    }
+
     // MARK: - Kommentare (Notiz-Historie)
 
     /// Karte mit der Notiz-Historie unter dem Inhalt: Kommentare mit Datum,
@@ -968,6 +1080,95 @@ struct DocumentDetailView: View {
     }
 }
 
+
+// MARK: - Verknüpfen: Dokument auswählen
+
+/// Liste zur Auswahl eines Verknüpfungspartners: alle Dokumente, die noch
+/// nicht mit dem aktuellen verknüpft sind, durchsuchbar und alphabetisch
+/// sortiert. Ein Tipp verknüpft beidseitig und schließt die Liste.
+struct LinkDocumentPicker: View {
+    let document: OfficeDocument
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \OfficeDocument.title) private var allDocuments: [OfficeDocument]
+
+    @State private var searchText = ""
+
+    private var candidates: [OfficeDocument] {
+        let base = DocumentLinking.linkCandidates(for: document, in: allDocuments)
+        guard !searchText.isEmpty else { return base }
+        return base.filter {
+            $0.title.localizedCaseInsensitiveContains(searchText)
+                || $0.fileNumber.localizedCaseInsensitiveContains(searchText)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(candidates) { candidate in
+                Button {
+                    DocumentLinking.link(document, with: candidate, in: modelContext)
+                    dismiss()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: candidate.category.icon)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(candidate.category.color)
+                            )
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(candidate.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            HStack(spacing: 6) {
+                                Text(candidate.category.name)
+                                if !candidate.fileNumber.isEmpty {
+                                    Text("AZ \(candidate.fileNumber)")
+                                        .monospacedDigit()
+                                }
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "link")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tint)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .searchable(text: $searchText, prompt: "Dokument suchen")
+            .navigationTitle("Verknüpfen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+            }
+            .overlay {
+                if candidates.isEmpty {
+                    ContentUnavailableView(
+                        searchText.isEmpty ? "Keine Dokumente" : "Keine Treffer",
+                        systemImage: "link",
+                        description: Text(searchText.isEmpty
+                            ? "Alle Dokumente sind bereits verknüpft."
+                            : "Kein Dokument passt zur Suche.")
+                    )
+                }
+            }
+        }
+    }
+}
 
 // MARK: - Vollbild-Betrachter
 

@@ -136,6 +136,12 @@ final class OfficeDocument {
     /// Ordner 12"). Freier Text, erscheint im Detail und in der Liste,
     /// ist durchsuchbar und filterbar und wird synchronisiert.
     var storageLocation: String = ""
+    /// Eindeutige, stabile Identität des Dokuments – Grundlage der
+    /// Verknüpfungen zwischen Dokumenten, auch über iCloud hinweg.
+    var documentID: UUID = UUID()
+    /// Verknüpfte Dokumente: die documentIDs der miteinander verknüpften
+    /// Dokumente. Beidseitig gepflegt und mit dem Dokument synchronisiert.
+    var linkedDocumentIDs: [UUID] = []
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
     /// Notiz-Historie: zeitstempelbezogene Kommentare am Dokument
@@ -258,6 +264,61 @@ enum RecurringDue {
         context.insert(next)
         try? context.save()
         return next
+    }
+}
+
+// MARK: - Verknüpfte Dokumente
+
+/// Verknüpfungen zwischen Dokumenten: beidseitig gepflegt (wird A mit B
+/// verknüpft, erscheint die Verknüpfung auch an B) und über die stabile
+/// documentID synchronisiert. Identitäten ohne zugehöriges Dokument
+/// (etwa nach endgültigem Löschen) werden beim Auflösen einfach übersprungen.
+enum DocumentLinking {
+
+    /// Verknüpft zwei Dokumente beidseitig.
+    @MainActor
+    static func link(_ document: OfficeDocument, with target: OfficeDocument, in context: ModelContext) {
+        guard document.documentID != target.documentID else { return }
+
+        if !document.linkedDocumentIDs.contains(target.documentID) {
+            document.linkedDocumentIDs.append(target.documentID)
+        }
+        if !target.linkedDocumentIDs.contains(document.documentID) {
+            target.linkedDocumentIDs.append(document.documentID)
+        }
+        document.updatedAt = Date()
+        target.updatedAt = Date()
+        try? context.save()
+    }
+
+    /// Löst die Verknüpfung zwischen zwei Dokumenten auf beiden Seiten.
+    @MainActor
+    static func unlink(_ document: OfficeDocument, from target: OfficeDocument, in context: ModelContext) {
+        document.linkedDocumentIDs.removeAll { $0 == target.documentID }
+        target.linkedDocumentIDs.removeAll { $0 == document.documentID }
+        document.updatedAt = Date()
+        target.updatedAt = Date()
+        try? context.save()
+    }
+
+    /// Die aktuell verknüpften Dokumente (nicht im Papierkorb), alphabetisch.
+    static func linkedDocuments(of document: OfficeDocument, in all: [OfficeDocument]) -> [OfficeDocument] {
+        document.linkedDocumentIDs
+            .compactMap { id in
+                all.first { $0.documentID == id && !$0.isDeleted }
+            }
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+
+    /// Mögliche Verknüpfungspartner: alle anderen Dokumente im Datenbestand,
+    /// die noch nicht mit dem Dokument verknüpft sind, alphabetisch.
+    static func linkCandidates(for document: OfficeDocument, in all: [OfficeDocument]) -> [OfficeDocument] {
+        all.filter { candidate in
+            candidate.documentID != document.documentID
+                && !candidate.isDeleted
+                && !document.linkedDocumentIDs.contains(candidate.documentID)
+        }
+        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 }
 
