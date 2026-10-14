@@ -80,23 +80,20 @@ enum AppDescriptionPDF {
 
             // MARK: Logo + Titel
 
+            // Das echte App-Logo: abgerundet gezeichnet, wie auf dem
+            // Homescreen. Erst den Asset-Katalog, dann die ins Bundle
+            // gelegten Icon-Dateien probieren; als allerletzter Notbehelf
+            // eine gezeichnete Nachbildung des Logos.
             let logoSide: CGFloat = 96
-            if let icon = UIImage(named: "AppIcon") {
-                icon.draw(in: CGRect(x: (pageRect.width - logoSide) / 2, y: y, width: logoSide, height: logoSide))
+            let logoRect = CGRect(x: (pageRect.width - logoSide) / 2, y: y, width: logoSide, height: logoSide)
+            if let icon = appIconImage() {
+                UIGraphicsPushContext(ctx.cgContext)
+                let clip = UIBezierPath(roundedRect: logoRect, cornerRadius: logoSide * 0.225)
+                clip.addClip()
+                icon.draw(in: logoRect)
+                UIGraphicsPopContext()
             } else {
-                // Ersatzdarstellung: abgerundetes Mint-Quadrat mit Blatt-Silhouette.
-                let rect = CGRect(x: (pageRect.width - logoSide) / 2, y: y, width: logoSide, height: logoSide)
-                UIColor(red: 0.13, green: 0.75, blue: 0.55, alpha: 1).setFill()
-                UIBezierPath(roundedRect: rect, cornerRadius: 22).fill()
-                UIColor.white.setFill()
-                let leaf = UIBezierPath()
-                let c = CGPoint(x: rect.midX, y: rect.midY)
-                leaf.move(to: CGPoint(x: c.x, y: c.y - 26))
-                leaf.addQuadCurve(to: CGPoint(x: c.x + 24, y: c.y + 20), controlPoint: CGPoint(x: c.x + 30, y: c.y - 18))
-                leaf.addQuadCurve(to: CGPoint(x: c.x, y: c.y + 6), controlPoint: CGPoint(x: c.x + 12, y: c.y + 12))
-                leaf.addQuadCurve(to: CGPoint(x: c.x, y: c.y - 26), controlPoint: CGPoint(x: c.x - 14, y: c.y - 2))
-                leaf.close()
-                leaf.fill()
+                drawFallbackLogo(in: logoRect)
             }
             y += logoSide + 18
 
@@ -187,5 +184,81 @@ enum AppDescriptionPDF {
 
         try? data.write(to: url, options: Data.WritingOptions.atomic)
         return url
+    }
+
+    /// Lädt das echte App-Logo: erst über den Asset-Katalog, dann über
+    /// die vom System ins Bundle gelegten Icon-PNGs (größte Datei).
+    static func appIconImage() -> UIImage? {
+        if let icon = UIImage(named: "AppIcon") {
+            return icon
+        }
+        let bundlePath = Bundle.main.bundlePath
+        guard let contents = try? FileManager.default.contentsOfDirectory(atPath: bundlePath) else {
+            return nil
+        }
+        let iconFiles = contents
+            .filter { $0.hasPrefix("AppIcon") && $0.hasSuffix(".png") }
+            .sorted {
+                (size(ofFile: bundlePath + "/" + $1) < size(ofFile: bundlePath + "/" + $0))
+            }
+        guard let iconFile = iconFiles.first else { return nil }
+        let url = URL(fileURLWithPath: bundlePath).appendingPathComponent(iconFile)
+        return UIImage(contentsOfFile: url.path)
+    }
+
+    private static func size(ofFile path: String) -> Int {
+        (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
+    }
+
+    /// Gezeichnete Nachbildung des Logos (Mint-Hintergrund mit Ordner
+    /// und Dokument), falls das echte Icon nicht geladen werden kann.
+    private static func drawFallbackLogo(in rect: CGRect) {
+        let mint = UIColor(red: 0.56, green: 0.84, blue: 0.72, alpha: 1)
+        let dark = UIColor(white: 0.13, alpha: 1)
+
+        mint.setFill()
+        UIBezierPath(roundedRect: rect, cornerRadius: rect.width * 0.225).fill()
+
+        // Dokument mit Textzeilen.
+        let docWidth: CGFloat = rect.width * 0.36
+        let docHeight: CGFloat = rect.height * 0.44
+        let docRect = CGRect(
+            x: rect.midX - docWidth / 2,
+            y: rect.minY + rect.height * 0.17,
+            width: docWidth,
+            height: docHeight
+        )
+        let doc = UIBezierPath(roundedRect: docRect, cornerRadius: 4)
+        doc.lineWidth = 2.5
+        UIColor.white.setFill()
+        doc.fill()
+        dark.setStroke()
+        doc.stroke()
+
+        dark.setFill()
+        for line in 0..<3 {
+            let lineWidth: CGFloat = (line == 2 ? docWidth * 0.4 : docWidth - 14)
+            let lineRect = CGRect(
+                x: docRect.minX + 7,
+                y: docRect.minY + 10 + CGFloat(line) * 7.5,
+                width: lineWidth,
+                height: 2.5
+            )
+            UIBezierPath(roundedRect: lineRect, cornerRadius: 1).fill()
+        }
+
+        // Ordner, der das Dokument unten überlappt.
+        let folderRect = CGRect(
+            x: rect.midX - rect.width * 0.27,
+            y: docRect.maxY - rect.height * 0.15,
+            width: rect.width * 0.54,
+            height: rect.height * 0.32
+        )
+        let folder = UIBezierPath(roundedRect: folderRect, cornerRadius: 6)
+        mint.setFill()
+        folder.fill()
+        dark.setStroke()
+        folder.lineWidth = 2.5
+        folder.stroke()
     }
 }
