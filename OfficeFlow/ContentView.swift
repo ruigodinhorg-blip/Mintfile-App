@@ -9,6 +9,9 @@ import SwiftData
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    // iPad-Erkennung: In regelmäßiger Breite (iPad) nutzt die App ein
+    // Sidebar-Layout, auf dem iPhone bleibt das kompakte Layout.
+    @Environment(\.horizontalSizeClass) private var hSizeClass
     @Query(sort: \OfficeDocument.updatedAt, order: .reverse)
     private var allDocuments: [OfficeDocument]
     @Query(sort: \DocumentCategory.createdAt)
@@ -108,8 +111,89 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
+        if hSizeClass == .regular {
+            // iPad: Sidebar mit den Bereichen, Dokumentliste im Detail.
+            iPadSplitView
+        } else {
+            NavigationStack {
+                mainContent
+            }
+        }
+    }
+
+    /// iPad-Layout: Die Bereiche (Papierkorb, Auto-Ablage, Kategorien,
+    /// Auswertung, Briefe, Vorlagen) liegen in einer Seitenleiste; die
+    /// Dokumentliste füllt die Detailspalte und behält alle Funktionen.
+    private var iPadSplitView: some View {
+        NavigationSplitView {
+            sidebar
+                .navigationTitle("Mintfile")
+        } detail: {
+            NavigationStack {
+                mainContent
+            }
+        }
+    }
+
+    private var sidebar: some View {
+        List {
+            Section {
+                NavigationLink {
+                    TrashView()
+                } label: {
+                    Label("Papierkorb", systemImage: "trash.fill")
+                        .overlay(alignment: .topTrailing) {
+                            if !trashedDocuments.isEmpty {
+                                Text("\(trashedDocuments.count)")
+                                    .font(.caption2.weight(.bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.red))
+                                    .offset(x: 11, y: -9)
+                            }
+                        }
+                }
+                NavigationLink {
+                    AutoFilingView()
+                } label: {
+                    Label("Auto-Ablage", systemImage: "arrow.down.doc.fill")
+                }
+                NavigationLink {
+                    CategoryManagementView()
+                } label: {
+                    Label("Kategorien verwalten", systemImage: "folder.fill")
+                }
+                NavigationLink {
+                    StatisticsView()
+                } label: {
+                    Label("Auswertung", systemImage: "chart.bar.fill")
+                }
+
+                if UserDefaults.standard.integer(forKey: "officeflow.schemaVariant") < 2 {
+                    NavigationLink {
+                        LettersView()
+                    } label: {
+                        Label("Briefe", systemImage: "envelope.fill")
+                    }
+                }
+
+                if UserDefaults.standard.integer(forKey: "officeflow.schemaVariant") < 1 {
+                    NavigationLink {
+                        TemplatesView()
+                    } label: {
+                        Label("Vorlagen", systemImage: "square.stack.3d.up.fill")
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    @ViewBuilder
+    private var mainContent: some View {
+        ScrollView {
                 LazyVStack(spacing: 12) {
                     if let crashStep {
                         crashBanner(crashStep)
@@ -165,7 +249,8 @@ struct ContentView: View {
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
-                .frame(maxWidth: 760)
+                // Auf dem iPad wird der Inhaltsbereich breiter genutzt.
+                .frame(maxWidth: hSizeClass == .regular ? 920 : 760)
                 .frame(maxWidth: .infinity)
             }
             .background(Color(.systemGroupedBackground))
@@ -192,6 +277,9 @@ struct ContentView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
+                    // Auf dem iPad liegen diese Bereiche in der Sidebar;
+                    // sie erscheinen nur auf dem iPhone als Toolbar-Buttons.
+                    if hSizeClass != .regular {
                     NavigationLink {
                         TrashView()
                     } label: {
@@ -241,6 +329,7 @@ struct ContentView: View {
                         } label: {
                             Label("Vorlagen", systemImage: "square.stack.3d.up.fill")
                         }
+                    }
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -389,7 +478,6 @@ struct ContentView: View {
                 // Wöchentliche Fälligkeits-Zusammenfassung neu planen.
                 await WeeklyDueSummaryManager.refresh(documents: documents)
             }
-        }
     }
 
     // MARK: - Mehrfachauswahl & Export
