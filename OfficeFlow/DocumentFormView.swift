@@ -31,6 +31,9 @@ struct DocumentFormView: View {
     // Text der Scans (gespeicherte Anhänge und frisch gescannte Seiten).
     @State private var pendingScanTexts: [String] = []
     @State private var suggestions: [String] = []
+    // Eigene Kategorie direkt im Formular anlegen, ohne es zu verlassen.
+    @State private var showingNewCategory = false
+    @State private var categoryCountBefore = 0
 
     private var allCategories: [DocCategory] {
         Category.allCases.map { DocCategory.builtIn($0) }
@@ -72,7 +75,16 @@ struct DocumentFormView: View {
                         ForEach(allCategories, id: \.self) { c in
                             Label(c.name, systemImage: c.icon).tag(c)
                         }
+                        Divider()
+                        Button {
+                            categoryCountBefore = customCategories.count
+                            showingNewCategory = true
+                        } label: {
+                            Label("Neue Kategorie …", systemImage: "plus.circle")
+                                .foregroundStyle(.tint)
+                        }
                     }
+                    .pickerStyle(.menu)
 
                     Picker("Status", selection: $status) {
                         ForEach(DocStatus.allCases) { s in
@@ -187,6 +199,17 @@ struct DocumentFormView: View {
                 }
             }
             .onAppear(perform: loadExisting)
+            .sheet(isPresented: $showingNewCategory) {
+                CategoryEditorView()
+                    .onDisappear {
+                        // Nach dem Anlegen wird die neue Kategorie sofort
+                        // ausgewählt (neueste = zuletzt gesichert).
+                        if customCategories.count > categoryCountBefore,
+                           let latest = customCategories.last {
+                            category = .custom(latest)
+                        }
+                    }
+            }
             .sheet(isPresented: $showingScanner) {
                 DocumentScannerSheet { pages in
                     pendingScans.append(contentsOf: pages)

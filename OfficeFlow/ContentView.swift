@@ -40,6 +40,8 @@ struct ContentView: View {
     @State private var showAllDue = false
     // Sicherheitseinstellungen (App-Sperre)
     @State private var showingSecurity = false
+    // Startbildschirm-Reihenfolge anpassen
+    @State private var showingLayout = false
     // Schnell-Scan: Kamera direkt öffnen, danach minimales Formular.
     @State private var showingQuickScan = false
     @State private var scannedPages: [UIImage] = []
@@ -199,16 +201,28 @@ struct ContentView: View {
                         crashBanner(crashStep)
                     }
                     summaryCard
-                    if !favoriteDocuments.isEmpty {
-                        favoritesCard
+                    // Sektionen des Startbildschirms in der vom Nutzer
+                    // gewählten Reihenfolge – abschaltbar per Einstellung.
+                    ForEach(StartScreenLayout.order) { section in
+                        switch section {
+                        case .favorites:
+                            if StartScreenLayout.isActive(section), !favoriteDocuments.isEmpty {
+                                favoritesCard
+                            }
+                        case .quickScan:
+                            if StartScreenLayout.isActive(section), DocumentScannerSheet.isSupported {
+                                quickScanButton
+                            }
+                        case .due:
+                            if StartScreenLayout.isActive(section), !dueDocuments.isEmpty {
+                                dueSection
+                            }
+                        case .filters:
+                            if StartScreenLayout.isActive(section) {
+                                filterBars
+                            }
+                        }
                     }
-                    if DocumentScannerSheet.isSupported {
-                        quickScanButton
-                    }
-                    if !dueDocuments.isEmpty {
-                        dueSection
-                    }
-                    filterBars
 
                     if filteredDocuments.isEmpty {
                         emptyState
@@ -333,20 +347,30 @@ struct ContentView: View {
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        if let url = UserManualPDF.makePDF() {
-                            shareItem = ShareItem(url: url)
+                    Menu {
+                        Button {
+                            if let url = UserManualPDF.makePDF() {
+                                shareItem = ShareItem(url: url)
+                            }
+                        } label: {
+                            Label("Bedienungsanleitung", systemImage: "book.fill")
+                        }
+
+                        Button {
+                            if let url = AppDescriptionPDF.makePDF() {
+                                shareItem = ShareItem(url: url)
+                            }
+                        } label: {
+                            Label("App-Beschreibung als PDF", systemImage: "info.circle")
                         }
                     } label: {
-                        Label("Bedienungsanleitung", systemImage: "book.fill")
+                        Label("PDF", systemImage: "doc.richtext")
                     }
 
                     Button {
-                        if let url = AppDescriptionPDF.makePDF() {
-                            shareItem = ShareItem(url: url)
-                        }
+                        showingLayout = true
                     } label: {
-                        Label("App-Beschreibung als PDF", systemImage: "info.circle")
+                        Label("Startbildschirm anpassen", systemImage: "slider.horizontal.3")
                     }
 
                     Button {
@@ -425,6 +449,9 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingSecurity) {
                 SecuritySettingsView(documents: documents)
+            }
+            .sheet(isPresented: $showingLayout) {
+                StartScreenSettingsView()
             }
             .onChange(of: sortOrder) { _, newValue in
                 // Gewählte Sortierung merken, damit sie bis zum

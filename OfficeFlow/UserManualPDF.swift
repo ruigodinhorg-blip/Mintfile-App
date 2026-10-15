@@ -6,6 +6,12 @@
 //  DIN-A4-PDF – mit Inhaltsverzeichnis, Kapiteln, Schritt-für-Schritt-
 //  Anleitungen, Tipps, Kopf- und Fußzeilen mit Seitenzahlen.
 //
+//  Wichtig für die Darstellung: Jeder Text wird in ein exakt auf die
+//  berechnete Texthöhe begrenztes Rechteck gezeichnet (gleiche Technik
+//  wie im App-Beschreibungs-PDF). Ein übermäßig hohes Rechteck führt
+//  dazu, dass der Text beim PDF-Rendering verworfen wird und die
+//  Seiten leer bleiben.
+//
 
 import UIKit
 
@@ -100,6 +106,7 @@ enum UserManualPDF {
                 }
             }
 
+            /// Misst die benötigte Höhe eines Texts bei gegebener Breite.
             func measure(_ text: String, font: UIFont, width: CGFloat) -> CGFloat {
                 let para = NSMutableParagraphStyle()
                 para.lineBreakMode = .byWordWrapping
@@ -115,26 +122,27 @@ enum UserManualPDF {
                 ).size.height)
             }
 
+            /// Zeichnet einen Textblock und rückt y entsprechend weiter.
+            /// Das Zeichenrechteck ist exakt so hoch wie der gemessene
+            /// Text – so bleibt das Rendering zuverlässig.
             func draw(_ text: String, font: UIFont, color: UIColor,
                       spacingAfter: CGFloat, indent: CGFloat = 0) {
+                let width = contentWidth - indent
+                let height = measure(text, font: font, width: width)
+                ensureSpace(height + spacingAfter)
                 let para = NSMutableParagraphStyle()
                 para.lineBreakMode = .byWordWrapping
                 para.lineSpacing = 3
-                let attrs: [NSAttributedString.Key: Any] = [
-                    .font: font, .foregroundColor: color, .paragraphStyle: para
-                ]
-                let attr = NSAttributedString(string: text, attributes: attrs)
-                ensureSpace(ceil(attr.boundingRect(
-                    with: CGSize(width: contentWidth - indent, height: .greatestFiniteMagnitude),
-                    options: [.usesLineFragmentOrigin, .usesFontLeading],
-                    context: nil
-                ).size.height) + spacingAfter)
+                let attr = NSAttributedString(
+                    string: text,
+                    attributes: [.font: font, .foregroundColor: color, .paragraphStyle: para]
+                )
                 attr.draw(
-                    with: CGRect(x: margin + indent, y: y, width: contentWidth - indent, height: 10_000),
+                    with: CGRect(x: margin + indent, y: y, width: width, height: height + 4),
                     options: [.usesLineFragmentOrigin, .usesFontLeading],
                     context: nil
                 )
-                y += measure(text, font: font, width: contentWidth - indent) + spacingAfter
+                y += height + spacingAfter
             }
 
             let mint = UIColor(red: 0.08, green: 0.55, blue: 0.42, alpha: 1)
@@ -172,14 +180,15 @@ enum UserManualPDF {
 
             func steps(_ items: [String]) {
                 for (index, item) in items.enumerated() {
-                    let number = "\(index + 1)."
                     let textWidth = contentWidth - 26
                     let textHeight = measure(item, font: .systemFont(ofSize: 10.5), width: textWidth)
+                    // Platz für den kompletten Schritt reservieren, damit
+                    // Nummer und Text immer auf derselben Seite stehen.
                     ensureSpace(textHeight + 9)
                     // Fette Schritt-Nummer links, Text rechts.
                     let numPara = NSMutableParagraphStyle()
                     numPara.lineSpacing = 3
-                    NSAttributedString(string: number, attributes: [
+                    NSAttributedString(string: "\(index + 1).", attributes: [
                         .font: UIFont.systemFont(ofSize: 10.5, weight: .bold),
                         .foregroundColor: mint,
                         .paragraphStyle: numPara
@@ -197,8 +206,9 @@ enum UserManualPDF {
             }
 
             func tip(_ text: String) {
-                let textWidth = contentWidth - 28
-                let textHeight = measure(text, font: .italicSystemFont(ofSize: 10.5), width: textWidth)
+                let fullText = "Tipp: " + text
+                let textHeight = measure(fullText, font: .italicSystemFont(ofSize: 10.5),
+                                         width: contentWidth - 28)
                 let boxHeight = textHeight + 20
                 ensureSpace(boxHeight + 12)
                 UIGraphicsPushContext(ctx.cgContext)
@@ -207,9 +217,9 @@ enum UserManualPDF {
                 UIColor(red: 0.13, green: 0.75, blue: 0.55, alpha: 0.10).setFill()
                 box.fill()
                 UIGraphicsPopContext()
-                draw("Tipp: " + text, font: .italicSystemFont(ofSize: 10.5),
+                draw(fullText, font: .italicSystemFont(ofSize: 10.5),
                      color: secondary, spacingAfter: 12, indent: 14)
-                // Box-Höhe berücksichtigen, falls der Text kürzer als die Box ist.
+                // Restliche Box-Höhe berücksichtigen.
                 y += max(0, boxHeight - textHeight - 12)
             }
 
@@ -302,8 +312,16 @@ enum UserManualPDF {
                     "Dokumentliste: alle Dokumente als kompakte Zeilen mit Symbol, Titel, Aktenzeichen, Kategorie, Ablageort, Datum und Status."
                 ]),
                 .sub("Die Toolbar"),
-                .paragraph("Oben in der Leiste findest du links die Bereiche Papierkorb (mit rotem Zähler-Badge), Auto-Ablage, Kategorien verwalten, Auswertung, Briefe und Vorlagen. Rechts liegen die Werkzeuge: App-Beschreibung als PDF, Bedienungsanleitung (dieses Dokument), Backup als ZIP, Sortieren, Sicherheit, Auswählen und der Plus-Knopf für neue Dokumente."),
-                .tip("Auf dem iPad liegen die Bereiche Papierkorb, Auto-Ablage, Kategorien, Auswertung, Briefe und Vorlagen in einer Seitenleiste links – die Dokumentliste füllt rechts den großen Bildschirm.")
+                .paragraph("Oben in der Leiste findest du links die Bereiche Papierkorb (mit rotem Zähler-Badge), Auto-Ablage, Kategorien verwalten, Auswertung, Briefe und Vorlagen. Rechts liegen die Werkzeuge: das PDF-Menü mit Bedienungsanleitung (dieses Dokument) und App-Beschreibung, Startbildschirm anpassen, Backup als ZIP, Sortieren, Sicherheit, Auswählen und der Plus-Knopf für neue Dokumente."),
+                .sub("Startbildschirm anpassen"),
+                .steps([
+                    "Tippe in der Toolbar auf das Regler-Symbol („Startbildschirm anpassen“).",
+                    "Schalte Sektionen ab, die du nicht brauchst: Favoriten, Schnell-Scan, Fälligkeiten und die Filterleiste lassen sich einzeln ein- und ausschalten.",
+                    "Ändere die Reihenfolge mit den Pfeil-Tasten neben jeder Sektion – oben steht, was zuerst erscheint.",
+                    "Mit „Standard-Reihenfolge wiederherstellen“ setzt du alles auf den Auslieferungszustand zurück.",
+                    "Der Startbildschirm baut sich ab dem nächsten Öffnen genau so auf – die Einstellung bleibt dauerhaft gespeichert."
+                ]),
+                .tip("Abschaltbare Sektionen (etwa Favoriten) erscheinen automatisch erst wieder, sobald Inhalte dafür vorhanden sind – leere Bereiche stören den Blick nie.")
             ]),
 
             Chapter(title: "Dokumente suchen, filtern und sortieren", blocks: [
@@ -326,7 +344,7 @@ enum UserManualPDF {
                 .steps([
                     "Tippe rechts oben auf den Plus-Knopf („Neues Dokument“).",
                     "Gib Titel und Inhalt ein. Optional: Wähle oben eine Dokumentvorlage, dann sind Titel, Kategorie, Schlagwörter und Standardinhalt schon vorausgefüllt.",
-                    "Wähle Kategorie und Status (Neu, In Bearbeitung, Genehmigt, Archiviert).",
+                    "Wähle Kategorie und Status (Neu, In Bearbeitung, Genehmigt, Archiviert). Brauchst du eine neue Kategorie, tippe im Kategorie-Feld auf „Neue Kategorie …“ – sie wird sofort angelegt und ausgewählt.",
                     "Trage bei Bedarf Schlagwörter ein (durch Kommas getrennt) – die App macht dazu Vorschläge.",
                     "Setze optional eine Fälligkeit und aktiviere eine Erinnerung.",
                     "Trage optional den physischen Ablageort ein (z. B. „Schrank B, Ordner 12“) – bereits vergebene Orte werden als Vorschläge angezeigt.",
@@ -460,6 +478,7 @@ enum UserManualPDF {
                     "Bearbeite oder lösche bestehende Kategorien nach Bedarf.",
                     "Die eigenen Kategorien erscheinen automatisch im Anlege-Formular und als Filter-Chips auf dem Startbildschirm."
                 ]),
+                .paragraph("Schneller Weg direkt aus dem Formular: Im Anlege- und Bearbeitungsformular enthält das Kategorie-Feld den Eintrag „Neue Kategorie …“. Damit legst du eine Kategorie an, ohne die laufende Dokument-Erfassung zu verlassen – nach dem Sichern ist sie sofort ausgewählt."),
                 .tip("Die Kategorienamenerkennung der Auto-Ablage kennt auch deine eigenen Kategorien – ein Dokument mit dem Wort „Wartung“ landet so automatisch in der passenden Kategorie.")
             ]),
 
@@ -486,7 +505,7 @@ enum UserManualPDF {
                     "Backup als ZIP: Der Backup-Knopf in der Toolbar erzeugt eine ZIP-Datei mit allen Dokumenten – pro Dokument ein Ordner mit PDF-Export und Anhängen, dazu eine CSV-Übersicht (Titel, Aktenzeichen, Kategorie, Status, Schlagwörter, Fälligkeit, Ablageort), die sich in Excel oder Numbers öffnen lässt."
                 ]),
                 .steps([
-                    "Tippe in der Toolbar auf das Archiv-Symbol („Backup als ZIP“).",
+                    "Tippe in der Toolbar auf das PDF-Symbol und wähle „Bedienungsanleitung“ bzw. das Archiv-Symbol („Backup als ZIP“).",
                     "Warte kurz, bis das Backup erzeugt ist (Fortschritts-Hinweis erscheint).",
                     "Im Teilen-Menü speicherst du die ZIP-Datei in Dateien oder schickst sie an einen sicheren Ort."
                 ]),
@@ -519,7 +538,7 @@ enum UserManualPDF {
                     "Die Widget-Daten werden beim Schließen der App automatisch aktualisiert."
                 ]),
                 .sub("iPad"),
-                .paragraph("Mintfile läuft auf dem iPad mit angepasstem Layout: Papierkorb, Auto-Ablage, Kategorien, Auswertung, Briefe und Vorlagen liegen in einer Seitenleiste links, die Dokumentliste füllt die rechte Spalte mit allen Funktionen (Suche, Filter, Schnell-Scan, Mehrfachauswahl, Toolbar-Aktionen). Alle Ausrichtungen werden unterstützt; die Daten synchronisieren sich wie auf dem iPhone über iCloud.")
+                .paragraph("Mintfile läuft auf dem iPad mit angepasstem Layout: Papierkorb, Auto-Ablage, Kategorien, Auswertung, Briefe und Vorlagen liegen in einer Seitenleiste links, die Dokumentliste füllt die rechte Spalte mit allen Funktionen (Suche, Filter, Schnell-Scan, Mehrfachauswahl, Toolbar-Aktionen). Auch „Startbildschirm anpassen“ funktioniert dort und ordnet die Sektionen in der Detailspalte um. Alle Ausrichtungen werden unterstützt; die Daten synchronisieren sich wie auf dem iPhone über iCloud.")
             ]),
 
             Chapter(title: "Tipps und Problemlösungen", blocks: [
@@ -531,10 +550,11 @@ enum UserManualPDF {
                     "Papierkorb: Gelöschte Dokumente bleiben 30 Tage wiederherstellbar und werden danach endgültig entfernt.",
                     "Aktenzeichen suchen: Die Nummer (z. B. 2026-047) lässt sich direkt ins Suchfeld eingeben.",
                     "Beispieldokumente entfernen: Die fünf Beispiel-Dokumente einfach in den Papierkorb legen.",
+                    "Startbildschirm wieder aufräumen: „Startbildschirm anpassen“ → „Standard-Reihenfolge wiederherstellen“.",
                     "Vor dem Gerätewechsel oder zur Sicherheit: ZIP-Backup erstellen (Kapitel 14).",
                     "App startet nicht? Der Notmodus greift automatisch – dort „Erneut versuchen“ tippen, die App vollständig schließen und erneut öffnen."
                 ]),
-                .paragraph("Diese Anleitung liegt immer aktuell in der App: Toolbar → Buch-Symbol („Bedienungsanleitung“). Die App-Beschreibung als Kurzübersicht für Kollegen findest du daneben unter dem Info-Symbol.")
+                .paragraph("Diese Anleitung liegt immer aktuell in der App: Toolbar → PDF-Symbol → „Bedienungsanleitung“. Die App-Beschreibung als Kurzübersicht für Kollegen findest du im selben Menü.")
             ])
         ]
     }
