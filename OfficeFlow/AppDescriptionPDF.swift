@@ -212,7 +212,8 @@ enum AppDescriptionPDF {
 
     /// Gezeichnete Nachbildung des Logos (Mint-Hintergrund mit Ordner
     /// und Dokument), falls das echte Icon nicht geladen werden kann.
-    private static func drawFallbackLogo(in rect: CGRect) {
+    /// Auch für andere PDF-Erzeuger (z. B. die Bedienungsanleitung) nutzbar.
+    static func drawFallbackLogo(in rect: CGRect) {
         let mint = UIColor(red: 0.56, green: 0.84, blue: 0.72, alpha: 1)
         let dark = UIColor(white: 0.13, alpha: 1)
 

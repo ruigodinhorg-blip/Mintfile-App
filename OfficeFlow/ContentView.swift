@@ -334,6 +334,14 @@ struct ContentView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
+                        if let url = UserManualPDF.makePDF() {
+                            shareItem = ShareItem(url: url)
+                        }
+                    } label: {
+                        Label("Bedienungsanleitung", systemImage: "book.fill")
+                    }
+
+                    Button {
                         if let url = AppDescriptionPDF.makePDF() {
                             shareItem = ShareItem(url: url)
                         }
