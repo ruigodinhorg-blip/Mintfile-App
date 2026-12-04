@@ -107,6 +107,49 @@ struct DocumentComment: Codable, Identifiable, Equatable {
     }
 }
 
+// MARK: - Zahlungsplan
+
+/// Eine geplante oder bereits geleistete Zahlung im Zahlungsplan eines
+/// Dokuments (z. B. Anzahlung und Restbetrag eines Vertrags).
+struct PaymentPlanEntry: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var title: String = ""
+    var amount: Double = 0
+    /// Geplantes Zahlungsdatum – reine Orientierung, ohne Erinnerung.
+    var dueDate: Date?
+    var isPaid: Bool = false
+    /// Freie Notiz, z. B. Kontoverbindung oder Rechnungsnummer.
+    var note: String = ""
+
+    init(id: UUID = UUID(),
+         title: String = "",
+         amount: Double = 0,
+         dueDate: Date? = nil,
+         isPaid: Bool = false,
+         note: String = "") {
+        self.id = id
+        self.title = title
+        self.amount = amount
+        self.dueDate = dueDate
+        self.isPaid = isPaid
+        self.note = note
+    }
+}
+
+/// Der Zahlungsplan eines Dokuments: Budget des Projekts/Vertrags und die
+/// geplanten Zahlungen. Wird codiert am Dokument gespeichert und über
+/// iCloud synchronisiert.
+struct PaymentPlan: Codable, Equatable {
+    var budget: Double = 0
+    var entries: [PaymentPlanEntry] = []
+
+    var plannedTotal: Double { entries.reduce(0) { $0 + $1.amount } }
+    var paidTotal: Double {
+        entries.filter { $0.isPaid }.reduce(0) { $0 + $1.amount }
+    }
+    var openTotal: Double { max(0, plannedTotal - paidTotal) }
+}
+
 @Model
 final class OfficeDocument {
     var title: String = ""
@@ -147,6 +190,10 @@ final class OfficeDocument {
     /// Notiz-Historie: zeitstempelbezogene Kommentare am Dokument
     /// (z. B. "Kollegen am 12.10. vorgelegt"). Neuere Einträge oben.
     var comments: [DocumentComment] = []
+    /// Zahlungsplan: Budget und geplante Zahlungen, codiert gespeichert
+    /// (optional und ohne Standardwert, damit die iCloud-Synchronisierung
+    /// bestehende Dokumente ohne Neu-Anlage übernehmen kann).
+    var paymentPlanData: Data?
     // Für die iCloud-Synchronisierung muss jede Beziehung optional sein und
     // einen Inversen-Partner haben – daher die optionale Liste hier.
     @Relationship(deleteRule: .cascade, inverse: \DocumentAttachment.document)
@@ -162,6 +209,17 @@ final class OfficeDocument {
     /// Kommentare der Historie, neueste zuerst.
     var commentList: [DocumentComment] {
         comments.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// Zahlungsplan des Dokuments (Budget und geplante Zahlungen).
+    var paymentPlan: PaymentPlan? {
+        get {
+            guard let data = paymentPlanData else { return nil }
+            return try? JSONDecoder().decode(PaymentPlan.self, from: data)
+        }
+        set {
+            paymentPlanData = newValue.flatMap { try? JSONEncoder().encode($0) }
+        }
     }
 
     // Der Inverse wird auf DocumentCategory.documents deklariert.
@@ -342,6 +400,8 @@ enum DocumentDuplicator {
             categoryRef: document.categoryRef
         )
         copy.recurrenceRaw = document.recurrenceRaw
+        // Den Zahlungsplan (Budget und Zahlungen) mit in die Kopie übernehmen.
+        copy.paymentPlanData = document.paymentPlanData
         context.insert(copy)
 
         // Anhänge inklusive erkanntem Text und Seitenreihenfolge übernehmen.
