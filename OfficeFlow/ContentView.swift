@@ -373,12 +373,32 @@ struct ContentView: View {
                         Label("Startbildschirm anpassen", systemImage: "slider.horizontal.3")
                     }
 
-                    Button {
-                        makeBackup()
+                    Menu {
+                        Button {
+                            makeBackup()
+                        } label: {
+                            Label("Backup erstellen", systemImage: "archivebox.fill")
+                        }
+                        .disabled(documents.isEmpty || isBackingUp)
+
+                        // Beispiel-Backup aus der App: sofort speicherbar –
+                        // auch ohne eigene Dokumente, z. B. zum Ausprobieren
+                        // des Speicherns in „Dateien".
+                        Button {
+                            let url = Bundle.main.url(forResource: "Mintfile-Backup", withExtension: "zip")
+                                ?? Bundle.main.url(forResource: "Mintfile-Backup",
+                                                   withExtension: "zip",
+                                                   subdirectory: "Resources")
+                            if let url {
+                                shareItem = ShareItem(url: url)
+                            }
+                        } label: {
+                            Label("Beispiel-Backup speichern", systemImage: "square.and.arrow.down")
+                        }
                     } label: {
                         Label("Backup als ZIP", systemImage: "archivebox.fill")
                     }
-                    .disabled(documents.isEmpty || isBackingUp)
+                    .disabled(isBackingUp)
 
                     Menu {
                         Picker("Sortierung", selection: $sortOrder) {

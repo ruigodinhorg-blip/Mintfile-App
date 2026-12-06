@@ -447,7 +447,7 @@ struct BudgetEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Budget") {
+                Section {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 8) {
                             Text("€")
